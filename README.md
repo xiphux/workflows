@@ -29,7 +29,7 @@ on:
   schedule:
     - cron: '23 14 * * 1' # Mondays, after Renovate's lock file maintenance
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+'] # closes the issue on release
+    tags: ['v[0-9]*.*.*', '[0-9]*.*.*'] # closes the issue on release
   workflow_dispatch:
 
 permissions: {}
