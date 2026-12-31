@@ -16,13 +16,30 @@ URGENT = {"High", "Critical"}
 
 
 def base_images(dockerfile: str) -> list[str]:
-    """The external images a Dockerfile builds from."""
+    """The external images a Dockerfile builds from, by the defaults of its ARGs."""
+    defaults: dict[str, str] = {}
+
+    def expand(text: str) -> str:
+        def value(match: re.Match[str]) -> str:
+            name = match[1] or match[3]
+            found = defaults.get(name) or match[2]
+            if not found:
+                raise ValueError(f"the Dockerfile builds from ${name}, which has no default")
+            return found
+
+        return re.sub(r"\$(?:\{(\w+)(?::-([^}]*))?\}|(\w+))", value, text)
+
+    # Only an ARG before the first FROM can be used in one.
+    preamble = re.split(r"^FROM\s", dockerfile, maxsplit=1, flags=re.M | re.I)[0]
+    for line in re.findall(r"^ARG\s+(.+)$", preamble, re.M | re.I):
+        for name, default in re.findall(r"""(\w+)=("[^"]*"|'[^']*'|\S+)""", line):
+            defaults[name] = expand(default.strip("'\""))
     stages: set[str] = set()
     images: list[str] = []
     for match in re.finditer(
         r"^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?", dockerfile, re.M | re.I
     ):
-        source, stage = match.groups()
+        source, stage = expand(match[1]), match[2]
         if source not in stages and source != "scratch" and source not in images:
             images.append(source)
         if stage:

@@ -20,6 +20,17 @@ class BaseImagesTest(unittest.TestCase):
         )
         self.assertEqual(image.base_images(dockerfile), ["node:26@sha256:a", "python:3.15"])
 
+    def test_resolves_arguments(self):
+        dockerfile = (
+            'ARG NODE=26 BASE="alpine"\nARG TAG=$NODE-${BASE}\n'
+            "FROM --platform=$BUILDPLATFORM node:${TAG} AS build\nFROM python:${PY:-3.15}\n"
+        )
+        self.assertEqual(image.base_images(dockerfile), ["node:26-alpine", "python:3.15"])
+
+    def test_refuses_an_argument_without_a_default(self):
+        with self.assertRaisesRegex(ValueError, "TAG"):
+            image.base_images("ARG TAG\nFROM node:$TAG\n")
+
 
 class FixedSinceReleaseTest(unittest.TestCase):
     def test_reports_serious_findings_only_the_release_has(self):
