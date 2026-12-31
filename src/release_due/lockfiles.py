@@ -20,6 +20,8 @@ class Lockfile:
     ecosystem: str
     # (lockfile text, manifest text, bundled names) -> packages
     shipped: Callable[[str, str, list[str]], set[Package]]
+    # (lockfile text, manifest text) -> names of the project's own dependencies
+    declared: Callable[[str, str], set[str]]
     manifest: str
 
 
@@ -62,11 +64,17 @@ def cargo_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
     return _walk([child for child in children(root) if child[0] in runtime], children)
 
 
-def uv_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
-    packages = tomllib.loads(lock)["package"]
-    by_name: dict[str, dict[str, dict]] = {}
-    for package in packages:
-        by_name.setdefault(package["name"], {})[package.get("version", "")] = package
+def cargo_declared(lock: str, manifest: str) -> set[str]:
+    name = tomllib.loads(manifest)["package"]["name"]
+    return {
+        dependency.split()[0]
+        for package in tomllib.loads(lock)["package"]
+        if package["name"] == name and "source" not in package
+        for dependency in package.get("dependencies", [])
+    }
+
+
+def _uv_root(packages: list[dict]) -> dict:
     roots = [
         package
         for package in packages
@@ -74,6 +82,14 @@ def uv_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
     ]
     if len(roots) != 1:
         raise ValueError("uv.lock does not have exactly one project at its root")
+    return roots[0]
+
+
+def uv_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
+    packages = tomllib.loads(lock)["package"]
+    by_name: dict[str, dict[str, dict]] = {}
+    for package in packages:
+        by_name.setdefault(package["name"], {})[package.get("version", "")] = package
 
     # A node is a package with one of its extras, or "" for the package alone.
     def nodes(dependencies: list[dict]) -> list[tuple[str, str, str]]:
@@ -93,7 +109,7 @@ def uv_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
             return nodes(package.get("optional-dependencies", {}).get(extra, []))
         return nodes(package.get("dependencies", []))
 
-    root = roots[0]
+    root = _uv_root(packages)
     development = [
         dependency
         for group in root.get("dev-dependencies", {}).values()
@@ -102,6 +118,12 @@ def uv_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
     ]
     found = _walk(nodes(root.get("dependencies", []) + development), children)
     return {(name, version) for name, version, _ in found}
+
+
+def uv_declared(lock: str, manifest: str) -> set[str]:
+    root = _uv_root(tomllib.loads(lock)["package"])
+    groups = [root.get("dependencies", []), *root.get("dev-dependencies", {}).values()]
+    return {dependency["name"] for group in groups for dependency in group}
 
 
 def _parse_yaml_maps(text: str) -> dict:
@@ -134,11 +156,16 @@ def _parse_yaml_maps(text: str) -> dict:
     return root
 
 
-def pnpm_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
+def _pnpm_lock(lock: str) -> dict:
     # pnpm writes its own dependencies as a first document, the project's last.
     data = _parse_yaml_maps(re.split(r"^---$", lock, flags=re.M)[-1])
     if not str(data.get("lockfileVersion", "")).startswith("9."):
         raise ValueError(f"unsupported pnpm lockfile version: {data.get('lockfileVersion')}")
+    return data
+
+
+def pnpm_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
+    data = _pnpm_lock(lock)
     snapshots = data.get("snapshots", {})
 
     def resolve(name: str, version: str) -> str | None:
@@ -174,8 +201,14 @@ def pnpm_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
     return shipped
 
 
+def pnpm_declared(lock: str, manifest: str) -> set[str]:
+    project = _pnpm_lock(lock)["importers"]["."]
+    kinds = ("dependencies", "optionalDependencies", "devDependencies")
+    return {name for kind in kinds for name in project.get(kind, {})}
+
+
 LOCKFILES = [
-    Lockfile("Cargo.lock", "crates.io", cargo_shipped, "Cargo.toml"),
-    Lockfile("uv.lock", "PyPI", uv_shipped, "pyproject.toml"),
-    Lockfile("pnpm-lock.yaml", "npm", pnpm_shipped, "package.json"),
+    Lockfile("Cargo.lock", "crates.io", cargo_shipped, cargo_declared, "Cargo.toml"),
+    Lockfile("uv.lock", "PyPI", uv_shipped, uv_declared, "pyproject.toml"),
+    Lockfile("pnpm-lock.yaml", "npm", pnpm_shipped, pnpm_declared, "package.json"),
 ]

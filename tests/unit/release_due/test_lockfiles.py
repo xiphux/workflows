@@ -1,6 +1,13 @@
 import unittest
 
-from release_due.lockfiles import cargo_shipped, pnpm_shipped, uv_shipped
+from release_due.lockfiles import (
+    cargo_declared,
+    cargo_shipped,
+    pnpm_declared,
+    pnpm_shipped,
+    uv_declared,
+    uv_shipped,
+)
 
 CARGO_TOML = """
 [package]
@@ -148,6 +155,9 @@ class CargoTest(unittest.TestCase):
             {("direct", "1.0.0"), ("real", "1.1.0"), ("shared", "2.0.0"), ("unix", "4.0.0")},
         )
 
+    def test_declares_every_direct_dependency(self):
+        self.assertEqual(cargo_declared(CARGO_LOCK, CARGO_TOML), {"direct", "real", "tool", "unix"})
+
     def test_refuses_a_workspace(self):
         with self.assertRaisesRegex(ValueError, "workspaces"):
             cargo_shipped(CARGO_LOCK, "[workspace]", [])
@@ -159,6 +169,9 @@ class UvTest(unittest.TestCase):
             uv_shipped(UV_LOCK, "", []),
             {("server", "1.0.0"), ("base", "1.0.0"), ("loop", "2.0.0")},
         )
+
+    def test_declares_every_direct_dependency(self):
+        self.assertEqual(uv_declared(UV_LOCK, ""), {"server", "tool"})
 
     def test_includes_a_bundled_development_dependency(self):
         self.assertIn(("tool", "1.0.0"), uv_shipped(UV_LOCK, "", ["tool"]))
@@ -175,6 +188,11 @@ class PnpmTest(unittest.TestCase):
     def test_includes_a_bundled_development_dependency(self):
         self.assertEqual(
             pnpm_shipped(PNPM_LOCK, "", ["inlined"]), self.SHIPPED | {("inlined", "1.5.0")}
+        )
+
+    def test_declares_every_direct_dependency(self):
+        self.assertEqual(
+            pnpm_declared(PNPM_LOCK, ""), {"@scope/direct", "local", "inlined", "tool"}
         )
 
     def test_refuses_a_bundled_name_that_is_not_a_dependency(self):

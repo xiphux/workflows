@@ -51,6 +51,20 @@ class LibraryReportTest(RepositoryTest):
         self.commit({"CHANGELOG.md": "## Unreleased\n\n- New\n"}, 40)
         self.assertTrue(self.build().changelog_waiting)
 
+    def test_refuses_a_path_or_manifest_that_never_existed(self):
+        self.commit(manifest("^6.0.0"), 90, tag="v1.0.0")
+        self.commit({}, 40)
+        for config in ({"paths": ["templte"]}, {"manifests": ["pakage.json"]}):
+            with self.subTest(config), self.assertRaisesRegex(ValueError, "neither"):
+                self.build(**config)
+
+    def test_accepts_a_path_added_or_removed_since_the_release(self):
+        self.commit({**manifest("^6.0.0"), "old/a": "1"}, 90, tag="v1.0.0")
+        self.git("rm", "-q", "-r", "old")
+        self.commit({"new/a": "1"}, 40)
+        changes = self.build(paths=["old", "new"]).changes
+        self.assertEqual(changes, ["`new` changed", "`old` changed"])
+
     def test_no_release_yet(self):
         self.commit(manifest("^6.0.0"), 90)
         self.assertIsNone(self.build())
@@ -62,6 +76,38 @@ class LibraryReportTest(RepositoryTest):
     def test_refuses_an_unknown_kind(self):
         with self.assertRaisesRegex(ValueError, "kind"):
             build(Repo(self.root), Config(kind="website"), NOW)
+
+
+def cargo(*dependencies, tools=()):
+    """Cargo.toml and Cargo.lock for an app, every package at version 1.0.0."""
+    names = [*dependencies, *tools]
+    toml = '[package]\nname = "app"\n[dependencies]\n'
+    toml += "".join(f'{name} = "1"\n' for name in dependencies)
+    toml += "[dev-dependencies]\n" + "".join(f'{name} = "1"\n' for name in tools)
+    lock = f'[[package]]\nname = "app"\nversion = "0.1.0"\ndependencies = {json.dumps(names)}\n'
+    lock += "".join(
+        f'[[package]]\nname = "{name}"\nversion = "1.0.0"\nsource = "x"\n' for name in names
+    )
+    return {"Cargo.toml": toml, "Cargo.lock": lock}
+
+
+class BinaryReportTest(RepositoryTest):
+    def build(self, **config):
+        with patch.object(report_module.advisories, "fixed_since_release", return_value=[]):
+            return build(Repo(self.root), Config(kind="binary", **config), NOW)
+
+    def test_refuses_a_project_without_a_lockfile(self):
+        self.commit({"README.md": "1"}, 90, tag="v1.0.0")
+        self.commit({}, 40)
+        with self.assertRaisesRegex(ValueError, "Cargo.lock"):
+            self.build()
+
+    def test_refuses_an_unknown_bundled_name(self):
+        self.commit(cargo("lib", tools=["tool"]), 90, tag="v1.0.0")
+        self.commit({}, 40)
+        self.assertFalse(self.build(bundled=["tool"]).due)
+        with self.assertRaisesRegex(ValueError, "typo"):
+            self.build(bundled=["typo"])
 
 
 class ImageReportTest(RepositoryTest):

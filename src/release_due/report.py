@@ -85,6 +85,32 @@ def _shipped_state(repo: Repo, ref: str, config: Config) -> dict[str, str]:
     return state
 
 
+def _check_settings(repo: Repo, release: str, config: Config) -> None:
+    """Refuse a setting that matches nothing, which would read as "no change".
+
+    Being in only one of the release and HEAD is an addition or a removal.
+    """
+    refs = (release, "HEAD")
+    named = config.paths + (config.manifests if config.kind == "library" else [])
+    for path in named:
+        if not any(repo.object_id(ref, path) for ref in refs):
+            raise ValueError(f"{path} is in neither {release} nor HEAD")
+    if config.kind == "library":
+        return
+    locks = [
+        (lockfile, lock, repo.read(ref, lockfile.manifest) or "")
+        for lockfile in LOCKFILES
+        for ref in refs
+        if (lock := repo.read(ref, lockfile.path)) is not None
+    ]
+    if config.kind == "binary" and not locks:
+        raise ValueError("no Cargo.lock, uv.lock or pnpm-lock.yaml at the repository's root")
+    declared = {name for lockfile, *texts in locks for name in lockfile.declared(*texts)}
+    unknown = [name for name in config.bundled if name not in declared]
+    if unknown:
+        raise ValueError(f"bundled packages the project does not depend on: {', '.join(unknown)}")
+
+
 def _describe(before: dict[str, str], after: dict[str, str], paths: list[str]) -> list[str]:
     lines = []
     for name in sorted(before.keys() | after.keys()):
@@ -123,6 +149,7 @@ def build(repo: Repo, config: Config, now: datetime) -> Report | None:
     if repo.is_head(release):
         return report
     released, current = (_shipped_state(repo, ref, config) for ref in (release, "HEAD"))
+    _check_settings(repo, release, config)
 
     fixed: list[Advisory] = []
     if config.kind != "library":
