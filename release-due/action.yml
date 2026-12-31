@@ -36,5 +36,6 @@ runs:
         INPUT_IMAGE: ${{ inputs.image }}
         INPUT_BRANCH_TAG: ${{ inputs.branch-tag }}
         INPUT_MAX_AGE_DAYS: ${{ inputs.max-age-days }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         GITHUB_TOKEN: ${{ github.token }}
       run: python3 -I "$GITHUB_ACTION_PATH/run.py"

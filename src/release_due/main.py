@@ -43,7 +43,13 @@ def read_config(env: Mapping[str, str]) -> Config:
 def main() -> None:
     env = os.environ
     repo = Repo(Path(env.get("GITHUB_WORKSPACE") or "."))
-    report = build(repo, read_config(env), datetime.now(UTC))
+    config = read_config(env)
+    # A tag's run sees only the tagged commit. If the default branch has more,
+    # that may still be waiting for a release.
+    if env.get("GITHUB_REF_TYPE") == "tag" and not repo.is_head(f"origin/{env['DEFAULT_BRANCH']}"):
+        print("The default branch is not at this tag: leaving the issue to the next check.")
+        return
+    report = build(repo, config, datetime.now(UTC))
     if report is None:
         print("There is no release yet, so none can be due.")
         return

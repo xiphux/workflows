@@ -16,7 +16,7 @@ Renovate keeps the default branch current, but a binary or a container image hol
 - **after 30 days**, something that ships still differs from the release.
 - **after 30 days**, entries are still under `## Unreleased` in `CHANGELOG.md`.
 
-The issue is updated in place, gets a comment when a new vulnerability joins it, and is closed after the release. Closing it by hand hides it until the next check. A vulnerability the default branch has too is not reported, since releasing would not fix it.
+The issue is updated in place, gets a comment when a new vulnerability joins it, and is closed after the release: by the tag's own run if the default branch is still at that commit, or else by the next check. Closing it by hand hides it until the next check. A vulnerability the default branch has too is not reported, since releasing would not fix it.
 
 ### Using it
 
@@ -29,7 +29,7 @@ on:
   schedule:
     - cron: '23 14 * * 1' # Mondays, after Renovate's lock file maintenance
   push:
-    tags: ['v[0-9]*.*.*', '[0-9]*.*.*'] # closes the issue on release
+    tags: ['v[0-9]*.*.*', '[0-9]*.*.*'] # closes the issue on release, see above
   workflow_dispatch:
 
 permissions: {}

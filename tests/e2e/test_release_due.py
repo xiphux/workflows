@@ -74,7 +74,7 @@ class ReleaseDueTest(RepositoryTest):
         self.addCleanup(server.shutdown)
         self.url = f"http://127.0.0.1:{server.server_port}"
 
-    def run_action(self):
+    def run_action(self, **variables):
         env = {
             **os.environ,
             "GITHUB_WORKSPACE": str(self.root),
@@ -83,6 +83,8 @@ class ReleaseDueTest(RepositoryTest):
             "GITHUB_API_URL": self.url,
             "OSV_API_URL": self.url,
             "INPUT_KIND": "binary",
+            "GITHUB_REF_TYPE": "branch",
+            **variables,
         }
         entry = ROOT / "release-due" / "run.py"
         return subprocess.run(
@@ -98,3 +100,19 @@ class ReleaseDueTest(RepositoryTest):
         self.git("tag", "v1.0.1")
         self.assertIn("Closed #1", self.run_action())
         self.assertEqual(Server.patches[-1]["state"], "closed")
+
+    def test_a_tag_closes_the_issue_only_at_the_tip_of_the_default_branch(self):
+        self.commit({"Cargo.toml": MANIFEST, "Cargo.lock": LOCK.format("1.0.0")}, 5, tag="v1.0.0")
+        self.commit({"Cargo.lock": LOCK.format("1.0.1")}, 1)
+        self.run_action()
+        on_tag = {"GITHUB_REF_TYPE": "tag", "DEFAULT_BRANCH": "main"}
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        self.git("checkout", "-q", "-b", "hotfix", "v1.0.0")
+        self.commit({"fix": "1"}, 0, tag="v1.0.1")
+        self.assertIn("leaving the issue", self.run_action(**on_tag))
+        self.assertEqual(Server.patches, [])
+
+        self.git("checkout", "-q", "main")
+        self.git("tag", "v1.1.0")
+        self.assertIn("Closed #1", self.run_action(**on_tag))
