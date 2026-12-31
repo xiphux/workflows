@@ -1,0 +1,72 @@
+# Keeps one "Release due" issue open in the calling repository while it has
+# something worth releasing. See README.md for a caller to copy.
+name: Release due
+
+on:
+  workflow_call:
+    inputs:
+      kind:
+        description: What a release publishes (image, binary or library)
+        type: string
+        required: true
+      bundled:
+        description: >-
+          Development dependencies compiled into what ships, separated by
+          whitespace. The other development dependencies are ignored.
+        type: string
+        default: ''
+      paths:
+        description: >-
+          Files or directories that ship as they are, separated by
+          whitespace. Any change to one counts.
+        type: string
+        default: ''
+      manifests:
+        description: >-
+          For a library, its published package.json files, separated by
+          whitespace. Defaults to package.json.
+        type: string
+        default: ''
+      image:
+        description: The image, without a tag. Defaults to ghcr.io/<repository>.
+        type: string
+        default: ''
+      branch-tag:
+        description: The image tag the default branch publishes. Defaults to main.
+        type: string
+        default: ''
+      max-age-days:
+        description: How long a change may wait for a release. Defaults to 30.
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    # Two runs at once could each open an issue.
+    concurrency:
+      group: release-due-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # `$/` is this repository at the commit the caller pinned.
+      - uses: $/release-due
+        with:
+          kind: ${{ inputs.kind }}
+          bundled: ${{ inputs.bundled }}
+          paths: ${{ inputs.paths }}
+          manifests: ${{ inputs.manifests }}
+          image: ${{ inputs.image }}
+          branch-tag: ${{ inputs.branch-tag }}
+          max-age-days: ${{ inputs.max-age-days }}

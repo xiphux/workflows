@@ -1,0 +1,11 @@
+self-hosted-runner:
+  # GitHub-hosted, but newer than the labels built into actionlint 1.7.12.
+  labels:
+    - ubuntu-26.04
+
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      # 1.7.12 also predates `uses: $/...`, GitHub's reference to an action in
+      # the workflow's own repository.
+      - 'specifying action "\$/[^"]+" in invalid format because ref is missing'

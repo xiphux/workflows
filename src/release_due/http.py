@@ -1,0 +1,41 @@
+"""JSON over HTTP, retrying what is worth retrying."""
+
+import json
+import time
+import urllib.error
+import urllib.request
+from typing import Any
+
+ATTEMPTS = 3
+TIMEOUT_SECONDS = 30
+
+
+def request(
+    url: str,
+    body: Any = None,
+    *,
+    method: str | None = None,
+    headers: dict[str, str] | None = None,
+) -> Any:
+    data = None if body is None else json.dumps(body).encode()
+    call = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json", **(headers or {})},
+    )
+    # A repeated POST could open a second issue, so only a read is retried.
+    # OSV's queries are POSTs too, but a lost one just fails the weekly run.
+    attempts = ATTEMPTS if call.get_method() == "GET" else 1
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(call, timeout=TIMEOUT_SECONDS) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            if error.code < 500 or attempt == attempts:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == attempts:
+                raise
+        time.sleep(attempt)
+    raise AssertionError("unreachable")

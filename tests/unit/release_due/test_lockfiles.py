@@ -1,0 +1,186 @@
+import unittest
+
+from release_due.lockfiles import cargo_shipped, pnpm_shipped, uv_shipped
+
+CARGO_TOML = """
+[package]
+name = "app"
+[dependencies]
+direct = "1"
+renamed = { package = "real", version = "1" }
+[target.'cfg(unix)'.dependencies]
+unix = "1"
+[dev-dependencies]
+tool = "1"
+"""
+CARGO_LOCK = """
+[[package]]
+name = "app"
+version = "0.1.0"
+dependencies = ["direct", "real", "tool", "unix"]
+[[package]]
+name = "direct"
+version = "1.0.0"
+dependencies = ["shared 2.0.0"]
+[[package]]
+name = "real"
+version = "1.1.0"
+[[package]]
+name = "shared"
+version = "1.0.0"
+[[package]]
+name = "shared"
+version = "2.0.0"
+dependencies = ["direct"]
+[[package]]
+name = "tool"
+version = "3.0.0"
+dependencies = ["shared 1.0.0"]
+[[package]]
+name = "unix"
+version = "4.0.0"
+"""
+
+UV_LOCK = """
+[[package]]
+name = "app"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [{ name = "server", extra = ["fast"] }]
+[package.dev-dependencies]
+dev = [{ name = "tool" }]
+[[package]]
+name = "server"
+version = "1.0.0"
+source = { registry = "x" }
+dependencies = [{ name = "base" }]
+[package.optional-dependencies]
+fast = [{ name = "loop" }]
+slow = [{ name = "unused" }]
+[[package]]
+name = "base"
+version = "1.0.0"
+source = { registry = "x" }
+[[package]]
+name = "loop"
+version = "2.0.0"
+source = { registry = "x" }
+[[package]]
+name = "unused"
+version = "1.0.0"
+source = { registry = "x" }
+[[package]]
+name = "tool"
+version = "1.0.0"
+source = { registry = "x" }
+"""
+
+PNPM_LOCK = """---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    packageManagerDependencies:
+      pnpm:
+        specifier: 12.0.0
+        version: 12.0.0
+
+snapshots:
+
+  pnpm@12.0.0: {}
+
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      '@scope/direct':
+        specifier: ^1.0.0
+        version: 1.0.0(peer@1.0.0)
+      local:
+        specifier: workspace:*
+        version: link:../local
+    devDependencies:
+      inlined:
+        specifier: ^1.0.0
+        version: 1.5.0
+      tool:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+packages:
+
+  '@scope/direct@1.0.0':
+    resolution: {integrity: sha512-abc==}
+    engines: {node: '>=18'}
+
+snapshots:
+
+  '@scope/direct@1.0.0(peer@1.0.0)':
+    dependencies:
+      alias: real@2.0.0
+      peer: 1.0.0
+    optionalDependencies:
+      native: 3.0.0
+    transitivePeerDependencies:
+      - tool
+
+  inlined@1.5.0: {}
+
+  native@3.0.0:
+    optional: true
+
+  peer@1.0.0: {}
+
+  real@2.0.0: {}
+
+  tool@1.0.0: {}
+"""
+
+
+class CargoTest(unittest.TestCase):
+    def test_follows_runtime_dependencies_only(self):
+        self.assertEqual(
+            cargo_shipped(CARGO_LOCK, CARGO_TOML, []),
+            {("direct", "1.0.0"), ("real", "1.1.0"), ("shared", "2.0.0"), ("unix", "4.0.0")},
+        )
+
+    def test_refuses_a_workspace(self):
+        with self.assertRaisesRegex(ValueError, "workspaces"):
+            cargo_shipped(CARGO_LOCK, "[workspace]", [])
+
+
+class UvTest(unittest.TestCase):
+    def test_follows_requested_extras_and_leaves_out_groups(self):
+        self.assertEqual(
+            uv_shipped(UV_LOCK, "", []),
+            {("server", "1.0.0"), ("base", "1.0.0"), ("loop", "2.0.0")},
+        )
+
+    def test_includes_a_bundled_development_dependency(self):
+        self.assertIn(("tool", "1.0.0"), uv_shipped(UV_LOCK, "", ["tool"]))
+
+
+class PnpmTest(unittest.TestCase):
+    SHIPPED = frozenset(
+        {("@scope/direct", "1.0.0"), ("peer", "1.0.0"), ("real", "2.0.0"), ("native", "3.0.0")}
+    )
+
+    def test_reads_the_project_document_and_resolves_aliases_and_peers(self):
+        self.assertEqual(pnpm_shipped(PNPM_LOCK, "", []), self.SHIPPED)
+
+    def test_includes_a_bundled_development_dependency(self):
+        self.assertEqual(
+            pnpm_shipped(PNPM_LOCK, "", ["inlined"]), self.SHIPPED | {("inlined", "1.5.0")}
+        )
+
+    def test_refuses_a_bundled_name_that_is_not_a_dependency(self):
+        with self.assertRaisesRegex(ValueError, "typo"):
+            pnpm_shipped(PNPM_LOCK, "", ["typo"])
+
+    def test_refuses_another_lockfile_version(self):
+        with self.assertRaisesRegex(ValueError, "version"):
+            pnpm_shipped("lockfileVersion: '10.0'\n", "", [])

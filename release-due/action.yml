@@ -1,0 +1,43 @@
+name: Release due
+description: Keep one issue open while a project has something worth releasing
+# The inputs are described in .github/workflows/release-due.yml, which is how
+# projects are meant to run this.
+inputs:
+  kind:
+    description: image, binary or library
+    required: true
+  bundled:
+    description: Development dependencies compiled into what ships
+    default: ''
+  paths:
+    description: Files or directories that ship as they are
+    default: ''
+  manifests:
+    description: A library's published package.json files
+    default: ''
+  image:
+    description: The container image, without a tag
+    default: ''
+  branch-tag:
+    description: The image tag the default branch publishes
+    default: ''
+  max-age-days:
+    description: How long a change may wait for a release
+    default: ''
+  token:
+    description: A token that can write issues
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        INPUT_KIND: ${{ inputs.kind }}
+        INPUT_BUNDLED: ${{ inputs.bundled }}
+        INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_MANIFESTS: ${{ inputs.manifests }}
+        INPUT_IMAGE: ${{ inputs.image }}
+        INPUT_BRANCH_TAG: ${{ inputs.branch-tag }}
+        INPUT_MAX_AGE_DAYS: ${{ inputs.max-age-days }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: python3 -I "$GITHUB_ACTION_PATH/run.py"

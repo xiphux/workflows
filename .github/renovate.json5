@@ -1,0 +1,18 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['github>xiphux/renovate-config:default.json5'],
+  commitMessagePrefix: 'deps:',
+  prConcurrentLimit: 5,
+
+  // Images run with `docker run`, which no built-in manager reads. The tag
+  // and digest move together.
+  customManagers: [
+    {
+      customType: 'regex',
+      description: 'Images pinned in scripts and workflows',
+      managerFilePatterns: ['/^\\.github/workflows/.+\\.yml$/', '/^src/.+\\.py$/'],
+      matchStrings: ['(?<depName>ghcr\\.io/[\\w./-]+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})'],
+      datasourceTemplate: 'docker',
+    },
+  ],
+}

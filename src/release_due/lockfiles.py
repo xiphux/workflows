@@ -1,0 +1,181 @@
+"""Works out which locked packages reach what a project ships.
+
+Development tools are left out by walking the lockfile from the project's
+runtime dependencies. Platform markers are ignored, so a package only one
+platform installs counts as shipped.
+"""
+
+import re
+import tomllib
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+
+Package = tuple[str, str]
+
+
+@dataclass(frozen=True)
+class Lockfile:
+    path: str
+    # The ecosystem's name in the OSV database
+    ecosystem: str
+    # (lockfile text, manifest text, bundled names) -> packages
+    shipped: Callable[[str, str, list[str]], set[Package]]
+    manifest: str
+
+
+def _walk[Node](roots: Iterable[Node], children: Callable[[Node], Iterable[Node]]) -> set[Node]:
+    seen: set[Node] = set()
+    pending = list(roots)
+    while pending:
+        node = pending.pop()
+        if node not in seen:
+            seen.add(node)
+            pending.extend(children(node))
+    return seen
+
+
+def cargo_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
+    project = tomllib.loads(manifest)
+    if "package" not in project:
+        raise ValueError("Cargo.toml has no [package]: workspaces are not supported")
+    by_name: dict[str, dict[str, dict]] = {}
+    for package in tomllib.loads(lock)["package"]:
+        by_name.setdefault(package["name"], {})[package["version"]] = package
+
+    def resolve(dependency: str) -> Package:
+        # "name", or "name version" where the lock holds several versions
+        name, *rest = dependency.split()
+        return name, rest[0] if rest else next(iter(by_name[name]))
+
+    def children(package: Package) -> list[Package]:
+        entry = by_name[package[0]][package[1]]
+        return [resolve(dependency) for dependency in entry.get("dependencies", [])]
+
+    tables = [project, *project.get("target", {}).values()]
+    runtime = {
+        spec.get("package", name) if isinstance(spec, dict) else name
+        for table in tables
+        for kind in ("dependencies", "build-dependencies")
+        for name, spec in table.get(kind, {}).items()
+    } | set(bundled)
+    root = resolve(project["package"]["name"])
+    return _walk([child for child in children(root) if child[0] in runtime], children)
+
+
+def uv_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
+    packages = tomllib.loads(lock)["package"]
+    by_name: dict[str, dict[str, dict]] = {}
+    for package in packages:
+        by_name.setdefault(package["name"], {})[package.get("version", "")] = package
+    roots = [
+        package
+        for package in packages
+        if "." in (package["source"].get("editable"), package["source"].get("virtual"))
+    ]
+    if len(roots) != 1:
+        raise ValueError("uv.lock does not have exactly one project at its root")
+
+    # A node is a package with one of its extras, or "" for the package alone.
+    def nodes(dependencies: list[dict]) -> list[tuple[str, str, str]]:
+        return [
+            (dependency["name"], version, extra)
+            for dependency in dependencies
+            for version in (
+                [dependency["version"]] if "version" in dependency else by_name[dependency["name"]]
+            )
+            for extra in ["", *dependency.get("extra", [])]
+        ]
+
+    def children(node: tuple[str, str, str]) -> list[tuple[str, str, str]]:
+        name, version, extra = node
+        package = by_name[name][version]
+        if extra:
+            return nodes(package.get("optional-dependencies", {}).get(extra, []))
+        return nodes(package.get("dependencies", []))
+
+    root = roots[0]
+    development = [
+        dependency
+        for group in root.get("dev-dependencies", {}).values()
+        for dependency in group
+        if dependency["name"] in bundled
+    ]
+    found = _walk(nodes(root.get("dependencies", []) + development), children)
+    return {(name, version) for name, version, _ in found}
+
+
+def _parse_yaml_maps(text: str) -> dict:
+    """Parse the YAML subset pnpm writes: nested block maps with scalar leaves.
+
+    Flow collections and block lists are kept as opaque text, since nothing
+    that says how packages depend on each other uses them.
+    """
+    root: dict = {}
+    # (indent, map) for each block the current line may belong to
+    stack: list[tuple[int, dict]] = [(-1, root)]
+    entry = re.compile(
+        r"""^( *)(?:'((?:[^']|'')+)'|"([^"]+)"|([^\s'"#-][^:]*?|[^\s'"#:]+)):(?: (.*))?$"""
+    )
+    for line in text.splitlines():
+        match = entry.match(line)
+        if not match:
+            continue
+        indent = len(match[1])
+        key = (match[2] or match[3] or match[4]).replace("''", "'")
+        value = (match[5] or "").strip()
+        while stack[-1][0] >= indent:
+            stack.pop()
+        parent = stack[-1][1]
+        if value in ("", "{}"):
+            parent[key] = {}
+            stack.append((indent, parent[key]))
+        else:
+            parent[key] = value.strip("'\"")
+    return root
+
+
+def pnpm_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
+    # pnpm writes its own dependencies as a first document, the project's last.
+    data = _parse_yaml_maps(re.split(r"^---$", lock, flags=re.M)[-1])
+    if not str(data.get("lockfileVersion", "")).startswith("9."):
+        raise ValueError(f"unsupported pnpm lockfile version: {data.get('lockfileVersion')}")
+    snapshots = data.get("snapshots", {})
+
+    def resolve(name: str, version: str) -> str | None:
+        if version.startswith("link:"):
+            return None
+        # An aliased dependency's version is the whole key of its real package.
+        key = f"{name}@{version}"
+        key = key if key in snapshots else version
+        if key not in snapshots:
+            raise ValueError(f"pnpm-lock.yaml has no snapshot for {name}@{version}")
+        return key
+
+    def children(key: str) -> list[str]:
+        entry = snapshots[key]
+        edges = {**entry.get("dependencies", {}), **entry.get("optionalDependencies", {})}
+        return [child for name, version in edges.items() if (child := resolve(name, version))]
+
+    project = data["importers"]["."]
+    declared = {
+        **project.get("dependencies", {}),
+        **project.get("optionalDependencies", {}),
+    }
+    development = project.get("devDependencies", {})
+    missing = [name for name in bundled if name not in development and name not in declared]
+    if missing:
+        raise ValueError(f"bundled packages the project does not depend on: {', '.join(missing)}")
+    declared |= {name: development[name] for name in bundled if name in development}
+    roots = [key for name, spec in declared.items() if (key := resolve(name, spec["version"]))]
+    shipped = set()
+    for key in _walk(roots, children):
+        name, _, version = key.split("(", 1)[0].rpartition("@")
+        shipped.add((name, version))
+    return shipped
+
+
+LOCKFILES = [
+    Lockfile("Cargo.lock", "crates.io", cargo_shipped, "Cargo.toml"),
+    Lockfile("uv.lock", "PyPI", uv_shipped, "pyproject.toml"),
+    Lockfile("pnpm-lock.yaml", "npm", pnpm_shipped, "package.json"),
+]
