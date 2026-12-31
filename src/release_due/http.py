@@ -9,6 +9,8 @@ from typing import Any
 
 ATTEMPTS = 3
 TIMEOUT_SECONDS = 30
+# How much of an error's body to show
+ANSWER_BYTES = 1000
 
 
 def request(
@@ -34,6 +36,8 @@ def request(
                 return json.load(response)
         except urllib.error.HTTPError as error:
             if error.code < 500 or attempt == attempts:
+                answer = error.read(ANSWER_BYTES).decode(errors="replace")
+                error.add_note(f"{call.get_method()} {url} answered: {answer}")
                 raise
         except (OSError, http.client.HTTPException):
             if attempt == attempts:

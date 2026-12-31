@@ -35,3 +35,15 @@ class RequestTest(unittest.TestCase):
 
     def test_never_repeats_a_write(self):
         self.assertEqual(self.attempts(502, body={}), 1)
+
+    def test_shows_what_the_server_answered(self):
+        body = io.BytesIO(b"Resource not accessible")
+        error = urllib.error.HTTPError("https://x", 403, "", {}, body)
+        with (
+            patch.object(subject.urllib.request, "urlopen", side_effect=error),
+            self.assertRaises(urllib.error.HTTPError) as raised,
+        ):
+            subject.request("https://x", {})
+        self.assertEqual(
+            raised.exception.__notes__, ["POST https://x answered: Resource not accessible"]
+        )
