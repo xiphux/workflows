@@ -83,10 +83,14 @@ class CheckTest(unittest.TestCase):
             (("v1.0.0", "------"), "can make a heading"),
             (("v1.0.0", "==="), "can make a heading"),
             (("<!-- x", "v1.0.0", "-->"), "comments are not supported"),
+            (("a | b", ":-- | ---", "c | d"), "must start with |"),
         ):
             with self.subTest(lines=lines):
                 [(_, problem)] = problems("## Unreleased", *lines)
                 self.assertIn(text, problem)
+
+    def test_accepts_a_table(self):
+        self.assertEqual(problems("## Unreleased", "", "| a | b |", "| - | - |", "| c | d |"), [])
 
     def test_accepts_a_rule_and_a_comment_in_code(self):
         self.assertEqual(problems("## Unreleased", "", "---", "", "- `<!--` works"), [])
@@ -94,7 +98,7 @@ class CheckTest(unittest.TestCase):
     def test_finds_a_fence_left_open(self):
         self.assertEqual(
             problems("## Unreleased", "```", "## v1.0.0"),
-            [(4, "this code fence is never closed, which hides every heading below")],
+            [(4, "this code fence is never closed, or holds a line indented less than it")],
         )
 
     def test_code_is_not_structure(self):

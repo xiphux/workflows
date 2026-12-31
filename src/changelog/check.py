@@ -34,13 +34,14 @@ def _misread_lines(lines: list[Line], open_fence: int | None) -> Iterator[Proble
         elif above.strip() and re.fullmatch(r" {0,3}(=+|-{2,})\s*", text):
             problem = "this line can make a heading of the one above: use # or add a blank line"
             yield Problem(line.number, problem)
+        elif re.fullmatch(r"\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*", text):
+            yield Problem(line.number, "every row of a table must start with |")
         elif re.match(r"\s*<!--", text):
             yield Problem(line.number, "HTML comments are not supported")
         above = text
     if open_fence:
-        yield Problem(
-            open_fence, "this code fence is never closed, which hides every heading below"
-        )
+        text = "this code fence is never closed, or holds a line indented less than it"
+        yield Problem(open_fence, text)
 
 
 def _subsections(section: Section) -> Iterator[Problem]:

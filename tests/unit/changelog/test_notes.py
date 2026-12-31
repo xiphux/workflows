@@ -64,6 +64,7 @@ class ReleaseNotesTest(unittest.TestCase):
             ("a", "", "    b", "    c", "", "    d", "    e"),
             ("### Added", "    a", "    b"),
             ("- a", "", "      b", "      c"),
+            ("- a", "### Fixed", "    b", "    c"),
             ("- a", "  - b", "", "  c", "", "      d", "      e"),
             ("1. a", "", "\tb", "", "       c", "       d"),
             ("a\\", "b"),

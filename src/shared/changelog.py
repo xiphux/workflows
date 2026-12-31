@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 # fence. What follows backticks cannot hold another, or the line is text with
 # code in it.
 FENCE = re.compile(r"\s*(?:(?:[-*+]|\d+[.)])\s+)*(?:(`{3,})[^`]*|(~{3,}).*)")
+LIST_ITEM = re.compile(r"\s*([-*+]|\d+[.)])\s")
 HEADING = re.compile(r" {0,3}##\s+(\S.*?)\s*")
 SUBHEADING = re.compile(r" {0,3}#{3,6}(\s.*)?")
 
@@ -32,22 +33,37 @@ class Section:
         )
 
 
+def _width(text: str) -> int:
+    return len(text.expandtabs(4))
+
+
 def read_lines(text: str) -> tuple[list[Line], int | None]:
-    """The lines, and the number of the one that opens a fence never closed."""
+    """The lines, and the number of the first that opens a fence never closed.
+
+    A list entry ends at a line indented less than it, and so does its fence.
+    """
     lines = []
-    fence, opened = "", None
+    fence, column, opened, unclosed = "", 0, 0, None
+    in_list = False
     for number, line in enumerate(re.split(r"\r?\n", text), start=1):
+        if fence and line.strip() and _width(line[: -len(line.lstrip())]) < column:
+            fence, unclosed = "", unclosed or opened
         if fence:
             lines.append(Line(number, line, code=True))
             marker = line.strip()
             if marker.startswith(fence) and not marker.strip(fence[0]):
-                fence, opened = "", None
+                fence = ""
         else:
+            if LIST_ITEM.match(line):
+                in_list = True
+            elif re.match(r"\S", line):
+                in_list = False
             found = FENCE.fullmatch(line)
             lines.append(Line(number, line, code=bool(found)))
             if found:
                 fence, opened = found[1] or found[2], number
-    return lines, opened
+                column = _width(line[: line.index(fence)]) if in_list else 0
+    return lines, unclosed or (opened if fence else None)
 
 
 def read_sections(lines: list[Line]) -> list[Section]:

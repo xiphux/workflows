@@ -30,7 +30,9 @@ class ReadSectionsTest(unittest.TestCase):
     def test_a_fence_can_start_on_the_line_of_a_list_entry(self):
         for marker in ("-", "1.", "- *"):
             with self.subTest(marker=marker):
-                entry = (f"{marker} ```sh", "  ## x", "  - ```", "  ```")
+                indent = " " * len(f"{marker} ")
+                body = (f"{indent}{line}" for line in ("## x", "- ```", "```"))
+                entry = (f"{marker} ```sh", *body)
                 self.assertEqual(headings("## A", *entry, "## B", *entry), ["A", "B"])
 
     def test_only_a_bare_marker_as_long_as_the_first_closes_a_fence(self):
@@ -46,6 +48,19 @@ class ReadLinesTest(unittest.TestCase):
     def test_finds_the_fence_left_open(self):
         self.assertEqual(read_lines("a\n```\nb\n```\n```\nc")[1], 5)
         self.assertIsNone(read_lines("a\n```\nb\n```")[1])
+
+    def test_a_fence_ends_with_its_list_entry(self):
+        for opening in ("- a\n\n  ```sh", "- a\n- ```sh", "- a\n\n\t```sh"):
+            for after in ("- b", "```"):
+                with self.subTest(opening=opening, after=after):
+                    text = f"## A\n{opening}\n    b\n\n{after}\n\n## B\n\n  ```sh\n  ```"
+                    lines, unclosed = read_lines(text)
+                    self.assertEqual(unclosed, 2 + opening.count("\n"))
+                    if after != "```":
+                        self.assertEqual([s.heading for s in read_sections(lines)], ["A", "B"])
+
+    def test_a_blank_line_ends_no_fence(self):
+        self.assertIsNone(read_lines("- a\n\n  ```\n  b\n\n  c\n  ```")[1])
 
 
 class HasEntriesTest(unittest.TestCase):

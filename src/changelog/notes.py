@@ -2,11 +2,10 @@
 
 import re
 
-from shared.changelog import Line, Section
+from shared.changelog import LIST_ITEM, Line, Section
 
 from .versions import VERSION
 
-LIST_ITEM = re.compile(r"\s*([-*+]|\d+[.)])\s")
 # Headings, quotes, tables, link definitions, rules and blank lines.
 OWN_LINE = re.compile(r"\s*(#{1,6}\s|[|>]|\[[^\]]+\]:|([-*_]\s*){3,}$|$)")
 
@@ -32,7 +31,7 @@ def _indented_code(body: list[Line]) -> set[int]:
         item = LIST_ITEM.match(text)
         if item:
             content = item.end()
-        elif not after_text:
+        elif not after_text or OWN_LINE.match(text):
             content = min(content, indent)
         after_text = not OWN_LINE.match(text)
     return code
