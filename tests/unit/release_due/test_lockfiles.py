@@ -107,9 +107,6 @@ importers:
       '@scope/direct':
         specifier: ^1.0.0
         version: 1.0.0(peer@1.0.0)
-      local:
-        specifier: workspace:*
-        version: link:../local
     devDependencies:
       inlined:
         specifier: ^1.0.0
@@ -191,9 +188,7 @@ class PnpmTest(unittest.TestCase):
         )
 
     def test_declares_every_direct_dependency(self):
-        self.assertEqual(
-            pnpm_declared(PNPM_LOCK, ""), {"@scope/direct", "local", "inlined", "tool"}
-        )
+        self.assertEqual(pnpm_declared(PNPM_LOCK, ""), {"@scope/direct", "inlined", "tool"})
 
     def test_ignores_a_bundled_name_it_does_not_have_yet(self):
         self.assertEqual(pnpm_shipped(PNPM_LOCK, "", ["later"]), self.SHIPPED)
@@ -245,6 +240,16 @@ snapshots:
                 ("shipped", "1.0.0"),
             },
         )
+
+    def test_refuses_a_workspace(self):
+        linked = PNPM_LOCK.replace("version: 1.5.0", "version: link:../inlined")
+        with self.assertRaisesRegex(ValueError, "workspace"):
+            pnpm_shipped(linked, "", ["inlined"])
+        self.assertEqual(pnpm_shipped(linked, "", []), self.SHIPPED)
+
+        nested = "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  packages/app: {}\n"
+        with self.assertRaisesRegex(ValueError, "workspace"):
+            pnpm_shipped(nested, "", [])
 
     def test_refuses_another_lockfile_version(self):
         with self.assertRaisesRegex(ValueError, "version"):

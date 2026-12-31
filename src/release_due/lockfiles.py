@@ -169,9 +169,9 @@ def pnpm_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
     data = _pnpm_lock(lock)
     snapshots = data.get("snapshots", {})
 
-    def resolve(name: str, version: str) -> str | None:
+    def resolve(name: str, version: str) -> str:
         if version.startswith("link:"):
-            return None
+            raise ValueError(f"{name} is a workspace package: pnpm workspaces are not supported")
         # An aliased dependency's version is the whole key of its real package.
         key = f"{name}@{version}"
         key = key if key in snapshots else version
@@ -182,7 +182,7 @@ def pnpm_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
     def children(key: str) -> list[str]:
         entry = snapshots[key]
         edges = {**entry.get("dependencies", {}), **entry.get("optionalDependencies", {})}
-        return [child for name, version in edges.items() if (child := resolve(name, version))]
+        return [resolve(name, version) for name, version in edges.items()]
 
     project = data["importers"]["."]
     declared = {
@@ -191,7 +191,9 @@ def pnpm_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
     }
     development = project.get("devDependencies", {})
     declared |= {name: development[name] for name in bundled if name in development}
-    roots = [key for name, spec in declared.items() if (key := resolve(name, spec["version"]))]
+    if not declared and len(data["importers"]) > 1:
+        raise ValueError("the root ships nothing itself: pnpm workspaces are not supported")
+    roots = [resolve(name, spec["version"]) for name, spec in declared.items()]
     shipped = set()
     for key in _walk(roots, children):
         # A scope starts with "@", and a git dependency's URL may hold another.
