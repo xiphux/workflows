@@ -1,0 +1,69 @@
+# Deletes a package's old commit images from GitHub's container registry, and
+# fails if an image it kept is broken. See README.md for a caller to copy.
+name: GHCR cleanup
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: The package's name, without its owner
+        type: string
+        required: true
+      keep:
+        description: How many commit images to keep
+        type: number
+        default: 20
+      dry-run:
+        description: Only log what would be deleted
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  cleanup:
+    name: Clean up
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      packages: write
+    concurrency:
+      group: ghcr-cleanup-${{ github.repository }}-${{ inputs.package }}
+      cancel-in-progress: false
+    steps:
+      # The action would read an empty name as the repository's, and a comma as
+      # a list, and delete from those.
+      - name: Check the package name
+        env:
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          if [[ ! $PACKAGE =~ ^[a-z0-9][a-z0-9._/-]*$ ]]; then
+            echo "::error::'$PACKAGE' is not the name of one package."
+            exit 1
+          fi
+
+      # It deletes an untagged manifest only if no image that is kept points
+      # at it.
+      - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          packages: ${{ inputs.package }}
+          # Without use-regex this would be a glob that matches nothing, and
+          # releases would be deleted. The action refuses nested quantifiers,
+          # which is why prereleases are an alternative of their own. A
+          # `sha256-` tag holds a signature or attestation, and goes with the
+          # image it is for.
+          use-regex: true
+          exclude-tags: '^(latest|main|master|v?[0-9][0-9.]*|v?[0-9]+[.][0-9.]+-[0-9A-Za-z.-]+|sha256-.*)$'
+          keep-n-tagged: ${{ inputs.keep }}
+          delete-untagged: true
+          # A build may push its platforms untagged, and tag them only after
+          # testing them or after a failed job is run again the next day.
+          older-than: 2 days
+          dry-run: ${{ inputs.dry-run }}
+
+      # The action's own `validate` option only logs a warning. `$/` is this
+      # repository at the commit the caller pinned.
+      - uses: $/ghcr-cleanup
+        if: ${{ !cancelled() }}
+        with:
+          package: ${{ inputs.package }}

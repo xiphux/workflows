@@ -5,6 +5,8 @@ Shared GitHub Actions workflows for xiphux's repositories.
 | Workflow | Use |
 | --- | --- |
 | [`release-due.yml`](#release-due) | Keeps an issue open while a project has something worth releasing. |
+| [`ghcr-cleanup.yml`](#ghcr-cleanup) | Deletes old commit images from GitHub's container registry. |
+| [`prune-pr-caches.yml`](#prune-pull-request-caches) | Deletes the Actions caches of closed pull requests. |
 
 This repository is public because a public repository cannot call a workflow in a private one. Nothing secret, and no detail of a private project, belongs here. A project's settings live in its own caller.
 
@@ -79,6 +81,88 @@ Lists are separated by whitespace.
 - A `.grype.yaml` at the repository's root applies to both image scans, so a finding it ignores is not reported.
 - Cargo and pnpm workspaces, and projects that are not at the repository's root, are not supported.
 - For `binary` and `image`, the names and versions of shipped packages are sent to [OSV](https://osv.dev). Mind that in a private repository with private packages.
+
+## GHCR cleanup
+
+A project that publishes an image for every commit collects them without end. This workflow keeps the 20 newest of those over two days old and deletes the rest, along with untagged leftovers of failed builds. It never deletes:
+
+- `latest`, `main` and `master`;
+- versions, with or without a `v`: `1`, `1.2`, `1.2.3` and `1.2.3-alpha.1`;
+- anything changed in the last two days, which a build may still be about to tag;
+- a platform's manifest or an attestation that a kept image points at;
+- `sha256-` tags, which hold a signature or attestation, until the image they are for is deleted.
+
+Any other tag counts as a commit image. Deleting one deletes its platforms' manifests too, whatever their age or own tags, unless another image points at them. So put version tags on the image as a whole, not on one platform's manifest.
+
+Afterwards it checks every image that still has a tag, and the run fails if one lacks a manifest it points at.
+
+Add `.github/workflows/ghcr-cleanup.yml` to the project:
+
+```yaml
+name: GHCR cleanup
+
+on:
+  schedule:
+    - cron: '17 4 * * 0' # Sundays
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only log what would be deleted
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  cleanup:
+    permissions:
+      packages: write
+    uses: xiphux/workflows/.github/workflows/ghcr-cleanup.yml@<commit> # v1.2.0
+    with:
+      package: app
+      dry-run: ${{ inputs.dry-run || false }}
+```
+
+| Input | Meaning | Default |
+| --- | --- | --- |
+| `package` | The package's name, without its owner. The repository's owner must own it, and the repository needs the Admin role on it, which it has if its workflow created the package. | required |
+| `keep` | How many commit images over two days old to keep. | `20` |
+| `dry-run` | Only log what would be deleted. | `false` |
+
+Start with a dry run from the Actions tab: a deleted image can only be restored for 30 days. It deletes nothing, so it does not show whether the repository has the Admin role. A first cleanup of over 1,000 images may reach GitHub's rate limit and time out; the next run continues it.
+
+## Prune pull request caches
+
+Only the pull request that saved an Actions cache can restore it, so nothing reads it once that is closed. It still counts towards the repository's 10 GB, and at that limit GitHub evicts the least recently used caches, the default branch's included. This workflow deletes the caches of every closed pull request. It keeps those of open ones and of branches.
+
+Add `.github/workflows/prune-pr-caches.yml` to the project:
+
+```yaml
+name: Prune pull request caches
+
+on:
+  schedule:
+    - cron: '23 10 * * 1' # Mondays, after Renovate's weekend updates
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  prune:
+    permissions:
+      actions: write
+      pull-requests: read
+    uses: xiphux/workflows/.github/workflows/prune-pr-caches.yml@<commit> # v1.2.0
+```
+
+Weekly suits a private repository, where each run is billed as a whole minute. A public one can prune as each pull request closes instead, by replacing the schedule with:
+
+```yaml
+  pull_request:
+    types: [closed]
+```
+
+A fork's pull request has a read-only token, so the job then needs `if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository`.
 
 ## Releasing
 

@@ -15,13 +15,13 @@ env -u GITHUB_TOKEN GITHUB_WORKSPACE=../foundry GITHUB_REPOSITORY=xiphux/foundry
   INPUT_KIND=binary python3 -I release-due/run.py
 ```
 
-Without `-u GITHUB_TOKEN`, and with a token set, the last command writes to the real repository's issues.
+Without `-u GITHUB_TOKEN`, and with a token set, the last command writes to the real repository's issues. `prune-pr-caches/run.py` always needs a token and deletes caches; `ghcr-cleanup/run.py` only reads.
 
 ## Layout
 
 - `.github/workflows/<name>.yml`: a reusable workflow (`ci.yml` is this repository's own). GitHub requires them to be directly in this directory.
 - `<name>/action.yml`: the action the workflow runs, with a small entry point.
-- `src/<name>/`: its code. `tests/unit/` mirrors it one to one, and `tests/e2e/` runs the entry point against stand-in servers.
+- `src/<name>/`: its code. `src/shared/` is for what several of them use. `tests/unit/` mirrors it one to one, and `tests/e2e/` runs the entry point against stand-in servers.
 
 ## Rules
 

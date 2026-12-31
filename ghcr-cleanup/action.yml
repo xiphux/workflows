@@ -1,0 +1,15 @@
+name: Check images
+description: Fail if a tagged image lacks one of the manifests it points at
+# Run by .github/workflows/ghcr-cleanup.yml after it has deleted old images.
+inputs:
+  package:
+    description: The package's name, without its owner
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        INPUT_PACKAGE: ${{ inputs.package }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 -I "$GITHUB_ACTION_PATH/run.py"
