@@ -167,8 +167,18 @@ def _pnpm_lock(lock: str) -> dict:
 
 
 def pnpm_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
+    """The packages installed for the runtime dependencies, and the bundled code.
+
+    The peer dependencies of a bundled package, and of what it brings in, count
+    only if they are bundled too or the project does not declare them itself.
+    Otherwise they are the project's build tools: a framework has its compiler
+    and bundler as peers.
+    """
     data = _pnpm_lock(lock)
     snapshots = data.get("snapshots", {})
+    project = data["importers"]["."]
+    development = project.get("devDependencies", {})
+    tools = development.keys() - set(bundled)
 
     def resolve(name: str, version: str) -> str:
         if version.startswith("link:"):
@@ -180,23 +190,30 @@ def pnpm_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
             raise ValueError(f"pnpm-lock.yaml has no snapshot for {name}@{version}")
         return key
 
-    def children(key: str) -> list[str]:
+    def installed(key: str, skipped: Iterable[str] = ()) -> list[str]:
         entry = snapshots[key]
         edges = {**entry.get("dependencies", {}), **entry.get("optionalDependencies", {})}
-        return [resolve(name, version) for name, version in edges.items()]
+        return [resolve(name, version) for name, version in edges.items() if name not in skipped]
 
-    project = data["importers"]["."]
-    declared = {
+    def inlined(key: str) -> list[str]:
+        # A snapshot does not tell peers from other dependencies.
+        package = data.get("packages", {}).get(key.split("(", 1)[0], {})
+        return installed(key, tools & package.get("peerDependencies", {}).keys())
+
+    runtime = {
         **project.get("dependencies", {}),
         **project.get("optionalDependencies", {}),
     }
-    development = project.get("devDependencies", {})
-    declared |= {name: development[name] for name in bundled if name in development}
-    if not declared and len(data["importers"]) > 1:
+    inlines = {name: development[name] for name in bundled if name in development}
+    if not runtime and not inlines and len(data["importers"]) > 1:
         raise ValueError("the root ships nothing itself: pnpm workspaces are not supported")
-    roots = [resolve(name, spec["version"]) for name, spec in declared.items()]
+
+    def roots(dependencies: dict[str, dict]) -> list[str]:
+        return [resolve(name, spec["version"]) for name, spec in dependencies.items()]
+
     shipped = set()
-    for key in _walk(roots, children):
+    # Two walks, because a tool that a runtime dependency needs is installed.
+    for key in _walk(roots(runtime), installed) | _walk(roots(inlines), inlined):
         # A scope starts with "@", and a git dependency's URL may hold another.
         at = key.index("@", 1)
         shipped.add((key[:at], key[at + 1 :].split("(", 1)[0]))

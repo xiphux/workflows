@@ -57,7 +57,7 @@ Pin the commit, with its tag in the comment, and Renovate proposes the updates.
 | Input | Meaning | Default |
 | --- | --- | --- |
 | `kind` | See above. | required |
-| `bundled` | For `binary` and `image`: development dependencies compiled into what ships, such as the ones a bundler inlines. | none |
+| `bundled` | For `binary` and `image`: development dependencies compiled into what ships, such as the ones a bundler inlines. With pnpm, list every one whose code ships: a peer dependency of a listed package, or of anything it brings in, is taken for a build tool if it is a development dependency that is not listed. | none |
 | `paths` | Files or directories that ship as they are. Any change counts. | none |
 | `manifests` | For `library`: its published `package.json` files. | `package.json` |
 | `image` | For `image`: its name, without a tag. It must be public. | `ghcr.io/<repository>` |

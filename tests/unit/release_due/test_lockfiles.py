@@ -193,6 +193,84 @@ class PnpmTest(unittest.TestCase):
     def test_ignores_a_bundled_name_it_does_not_have_yet(self):
         self.assertEqual(pnpm_shipped(PNPM_LOCK, "", ["later"]), self.SHIPPED)
 
+    def test_leaves_out_build_tools_that_bundled_packages_have_as_peers(self):
+        lock = """lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      server:
+        specifier: ^1.0.0
+        version: 1.0.0(checker@1.0.0)
+    devDependencies:
+      bundler:
+        specifier: ^1.0.0
+        version: 1.0.0
+      checker:
+        specifier: ^1.0.0
+        version: 1.0.0
+      framework:
+        specifier: ^1.0.0
+        version: 1.0.0(bundler@1.0.0)(checker@1.0.0)(schema@1.0.0)
+      helper:
+        specifier: ^1.0.0
+        version: 1.0.0(bundler@1.0.0)
+
+packages:
+
+  framework@1.0.0:
+    resolution: {integrity: sha512-abc==}
+    peerDependencies:
+      bundler: ^1.0.0 || ^2.0.0
+      checker: ^1.0.0
+      schema: ^1.0.0
+
+  helper@1.0.0:
+    resolution: {integrity: sha512-abc==}
+    peerDependencies:
+      bundler: ^1.0.0
+
+  server@1.0.0:
+    resolution: {integrity: sha512-abc==}
+    peerDependencies:
+      checker: ^1.0.0
+
+snapshots:
+
+  bundler@1.0.0:
+    dependencies:
+      minifier: 1.0.0
+
+  checker@1.0.0: {}
+
+  framework@1.0.0(bundler@1.0.0)(checker@1.0.0)(schema@1.0.0):
+    dependencies:
+      bundler: 1.0.0
+      checker: 1.0.0
+      helper: 1.0.0(bundler@1.0.0)
+      schema: 1.0.0
+
+  helper@1.0.0(bundler@1.0.0):
+    dependencies:
+      bundler: 1.0.0
+
+  minifier@1.0.0: {}
+
+  schema@1.0.0: {}
+
+  server@1.0.0(checker@1.0.0):
+    dependencies:
+      checker: 1.0.0
+"""
+
+        def names(*bundled):
+            return {name for name, _ in pnpm_shipped(lock, "", list(bundled))}
+
+        # checker stays only because the server's install brings it.
+        self.assertEqual(names("framework"), {"checker", "framework", "helper", "schema", "server"})
+        self.assertLessEqual({"bundler", "minifier"}, names("framework", "bundler"))
+
     def test_reads_git_dependencies_and_long_keys(self):
         lock = """lockfileVersion: '9.0'
 
@@ -250,6 +328,25 @@ snapshots:
         nested = "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  packages/app: {}\n"
         with self.assertRaisesRegex(ValueError, "workspace"):
             pnpm_shipped(nested, "", [])
+
+    def test_accepts_other_packages_beside_a_root_that_ships_only_bundled_code(self):
+        lock = """lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    devDependencies:
+      inlined:
+        specifier: ^1.0.0
+        version: 1.5.0
+
+  packages/app: {}
+
+snapshots:
+
+  inlined@1.5.0: {}
+"""
+        self.assertEqual(pnpm_shipped(lock, "", ["inlined"]), {("inlined", "1.5.0")})
 
     def test_refuses_another_lockfile_version(self):
         with self.assertRaisesRegex(ValueError, "version"):
