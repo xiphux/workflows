@@ -40,9 +40,11 @@ def _grype(*args: str, options: tuple[str, ...] = ()) -> str:
     ).stdout
 
 
-def _scan(image: str, config: Path) -> list[dict]:
+def _scan(image: str, config: Path, *, only_fixed: bool) -> list[dict]:
     options = ["-e", "GRYPE_DB_AUTO_UPDATE=false"]
-    args = [image, "--platform", "linux/amd64", "--only-fixed", "-o", "json", "-q"]
+    args = [image, "--platform", "linux/amd64", "-o", "json", "-q"]
+    if only_fixed:
+        args.append("--only-fixed")
     if config.exists():
         options += ["-v", f"{config}:/grype.yaml:ro"]
         args += ["-c", "/grype.yaml"]
@@ -54,7 +56,13 @@ def fixed_since_release(image: str, released: str, current: str, root: Path) -> 
     config = (root / ".grype.yaml").resolve()
     _grype("db", "update", "-q")
     with ThreadPoolExecutor(2) as pool:
-        before, after = pool.map(lambda tag: _scan(f"{image}:{tag}", config), (released, current))
+        # The branch may have a vulnerability that its own packages have no fix
+        # for yet. That is not one it has fixed.
+        scans = [
+            pool.submit(_scan, f"{image}:{released}", config, only_fixed=True),
+            pool.submit(_scan, f"{image}:{current}", config, only_fixed=False),
+        ]
+        before, after = (scan.result() for scan in scans)
     remaining = {(m["vulnerability"]["id"], m["artifact"]["name"]) for m in after}
     fixed: dict[tuple[str, str], Advisory] = {}
     for match in before:

@@ -24,12 +24,17 @@ class BaseImagesTest(unittest.TestCase):
 class FixedSinceReleaseTest(unittest.TestCase):
     def test_reports_serious_findings_only_the_release_has(self):
         scans = {
-            "app:1.0.0": [match("A"), match("B"), match("C", severity="Medium"), match("A")],
-            "app:main": [match("B")],
+            ("app:1.0.0", True): [
+                match("A"),
+                match("B"),
+                match("C", severity="Medium"),
+                match("A"),
+            ],
+            ("app:main", False): [match("B")],
         }
         with (
             patch.object(image, "_grype"),
-            patch.object(image, "_scan", lambda name, config: scans[name]),
+            patch.object(image, "_scan", lambda name, config, only_fixed: scans[name, only_fixed]),
         ):
             found = image.fixed_since_release("app", "1.0.0", "main", Path())
         self.assertEqual([advisory.id for advisory in found], ["A"])
