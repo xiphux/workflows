@@ -18,6 +18,7 @@ A workflow is a job of its own. An action is a step in a project's own job, so i
 | [`actionlint`](#checks) | Checks the workflows for mistakes. |
 | [`zizmor`](#checks) | Checks the workflows and actions for security problems. |
 | [`hadolint`](#checks) | Checks Dockerfiles for mistakes. |
+| [`changelog`](#changelog) | Checks `CHANGELOG.md`, and takes a release's notes from it. |
 
 This repository is public because a public repository cannot call a workflow in a private one. Nothing secret, and no detail of a private project, belongs here. A project's settings live in its own caller.
 
@@ -241,6 +242,81 @@ It compares with the last commit of the target branch whose audit passed, which 
 - Locally, from the project: `python3 ../workflows/audit-dependencies/run.py`. It compares with HEAD's parent.
 
 For another ecosystem, `audit-baseline` takes the same `workflows` and `job`, and its output `sha` is the commit to compare with. It is empty if there is none, and everything then counts as new.
+
+## Changelog
+
+GitHub can write a release's notes, but from pull requests, and it cannot tell a change worth knowing about from one that is not. This action takes them from `CHANGELOG.md` instead, and fails a release that has none. The file is:
+
+```markdown
+# Changelog
+
+What changed for the people who use this, newest first.
+
+## Unreleased
+
+## v1.1.0
+
+### Added
+
+- What a user can do now.
+
+## v1.0.0
+
+- The first release.
+```
+
+- A version is written like its tag, with a `v` everywhere or nowhere. Prereleases such as `v1.1.0-beta.1` sort as in semver.
+- The subheadings are `Breaking`, `Added`, `Changed`, `Fixed` and `Security`, and `Breaking` comes first.
+- Every version has an entry. `## Unreleased` stays when it is empty.
+- HTML comments, and headings underlined with `---` or `===`, are refused.
+
+Check it with the other [checks](#checks):
+
+```yaml
+      - uses: xiphux/workflows/changelog@<commit> # v1.4.0
+        if: ${{ !cancelled() }}
+```
+
+This also fails if the version in `package.json` has no section, so a commit that sets a version without its notes fails before it is tagged.
+
+In the workflow that releases, give it the tag. Do so before anything is published, and again in the job that creates the release. If the workflow also runs on branches, those steps need `if: github.ref_type == 'tag'`.
+
+```yaml
+  github-release:
+    needs: publish
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@<commit> # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: xiphux/workflows/changelog@<commit> # v1.4.0
+        id: changelog
+        with:
+          tag: ${{ github.ref_name }}
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          NOTES: ${{ steps.changelog.outputs.notes }}
+          PRERELEASE: ${{ steps.changelog.outputs.prerelease }}
+        run: |
+          gh release create "$TAG" --verify-tag --title "$TAG" \
+            --notes-file "${NOTES:?}" --prerelease="${PRERELEASE:?}"
+```
+
+| Input | Meaning | Default |
+| --- | --- | --- |
+| `manifests` | The `package.json`, `pyproject.toml` or `Cargo.toml` files that hold the version. Empty if none does. | `package.json` |
+| `tag` | The tag being released. It must have a section, and name the version in every manifest. | none |
+| `image` | A container image to say how to pull at the top of the notes, without a tag. Its tag is the version without the `v`. | none |
+
+The output `notes` is a file with the version's section and a link to its commits, and `prerelease` is `true` or `false`. Wrapped lines are joined, because GitHub shows a line break in a release's notes.
+
+Locally, from the project: `python3 ../workflows/changelog/run.py`, with the inputs as `INPUT_MANIFESTS` and `INPUT_TAG`. A tag also needs `GITHUB_REPOSITORY`, and prints the notes.
 
 ## Releasing
 

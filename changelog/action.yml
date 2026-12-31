@@ -1,0 +1,33 @@
+name: Changelog
+description: Check CHANGELOG.md, and take a release's notes from it
+inputs:
+  manifests:
+    description: >-
+      The package.json, pyproject.toml or Cargo.toml files that hold the
+      version, separated by whitespace. Empty if none does.
+    default: package.json
+  tag:
+    description: >-
+      The tag being released. It must have a section, and name the version in
+      the manifests. Without one, only the file is checked.
+    default: ''
+  image:
+    description: The container image to say how to pull at the top of the notes, without a tag
+    default: ''
+outputs:
+  notes:
+    description: The file with the notes, or empty without a tag
+    value: ${{ steps.changelog.outputs.notes }}
+  prerelease:
+    description: Whether the tag is a prerelease, true or false, or empty without a tag
+    value: ${{ steps.changelog.outputs.prerelease }}
+runs:
+  using: composite
+  steps:
+    - id: changelog
+      shell: bash
+      env:
+        INPUT_MANIFESTS: ${{ inputs.manifests }}
+        INPUT_TAG: ${{ inputs.tag }}
+        INPUT_IMAGE: ${{ inputs.image }}
+      run: python3 -I "$GITHUB_ACTION_PATH/run.py"
