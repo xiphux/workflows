@@ -195,9 +195,8 @@ class PnpmTest(unittest.TestCase):
             pnpm_declared(PNPM_LOCK, ""), {"@scope/direct", "local", "inlined", "tool"}
         )
 
-    def test_refuses_a_bundled_name_that_is_not_a_dependency(self):
-        with self.assertRaisesRegex(ValueError, "typo"):
-            pnpm_shipped(PNPM_LOCK, "", ["typo"])
+    def test_ignores_a_bundled_name_it_does_not_have_yet(self):
+        self.assertEqual(pnpm_shipped(PNPM_LOCK, "", ["later"]), self.SHIPPED)
 
     def test_refuses_another_lockfile_version(self):
         with self.assertRaisesRegex(ValueError, "version"):

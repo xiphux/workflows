@@ -91,6 +91,16 @@ def cargo(*dependencies, tools=()):
     return {"Cargo.toml": toml, "Cargo.lock": lock}
 
 
+def pnpm(**development):
+    """A pnpm lockfile for an app that has only development dependencies."""
+    lock = "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    devDependencies:\n"
+    for name, version in development.items():
+        lock += f"      {name}:\n        specifier: ^1.0.0\n        version: {version}\n"
+    lock += "\nsnapshots:\n"
+    lock += "".join(f"\n  {name}@{version}: {{}}\n" for name, version in development.items())
+    return {"pnpm-lock.yaml": lock}
+
+
 class BinaryReportTest(RepositoryTest):
     def build(self, **config):
         with patch.object(report_module.advisories, "fixed_since_release", return_value=[]):
@@ -108,6 +118,11 @@ class BinaryReportTest(RepositoryTest):
         self.assertFalse(self.build(bundled=["tool"]).due)
         with self.assertRaisesRegex(ValueError, "typo"):
             self.build(bundled=["typo"])
+
+    def test_a_package_bundled_since_the_release_counts_as_added(self):
+        self.commit(pnpm(tool="1.0.0"), 90, tag="v1.0.0")
+        self.commit(pnpm(tool="1.0.0", inlined="1.5.0"), 40)
+        self.assertEqual(self.build(bundled=["inlined"]).changes, ["`inlined` 1.5.0 added"])
 
 
 class ImageReportTest(RepositoryTest):

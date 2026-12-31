@@ -18,7 +18,8 @@ class Lockfile:
     path: str
     # The ecosystem's name in the OSV database
     ecosystem: str
-    # (lockfile text, manifest text, bundled names) -> packages
+    # (lockfile text, manifest text, bundled names) -> packages. A bundled name
+    # it lacks is ignored: the release may predate that dependency.
     shipped: Callable[[str, str, list[str]], set[Package]]
     # (lockfile text, manifest text) -> names of the project's own dependencies
     declared: Callable[[str, str], set[str]]
@@ -189,9 +190,6 @@ def pnpm_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
         **project.get("optionalDependencies", {}),
     }
     development = project.get("devDependencies", {})
-    missing = [name for name in bundled if name not in development and name not in declared]
-    if missing:
-        raise ValueError(f"bundled packages the project does not depend on: {', '.join(missing)}")
     declared |= {name: development[name] for name in bundled if name in development}
     roots = [key for name, spec in declared.items() if (key := resolve(name, spec["version"]))]
     shipped = set()
