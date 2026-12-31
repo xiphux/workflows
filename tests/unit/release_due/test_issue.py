@@ -47,10 +47,10 @@ class SyncTest(unittest.TestCase):
         sync(report("A", "B"), api)
         self.assertEqual(
             [write[:2] for write in api.writes],
-            [("PATCH", "/issues/7"), ("POST", "/issues/7/comments")],
+            [("POST", "/issues/7/comments"), ("PATCH", "/issues/7")],
         )
-        self.assertIn("[B]", api.writes[1][2]["body"])
-        self.assertNotIn("[A]", api.writes[1][2]["body"])
+        self.assertIn("[B]", api.writes[0][2]["body"])
+        self.assertNotIn("[A]", api.writes[0][2]["body"])
 
     def test_closes_the_issue_after_a_release(self):
         api = FakeApi(issue(render(report("A"))))

@@ -108,10 +108,12 @@ def sync(report: Report, api: Api) -> str:
     marker = MARKER.search(issue["body"])
     announced = set(marker[1].split()) if marker else set()
     fresh = [advisory for advisory in report.urgent if advisory.id not in announced]
-    if issue["body"].replace("\r\n", "\n").strip() != body.strip():
-        api("PATCH", path, {"body": body})
-    # An edit notifies nobody, and a new vulnerability should.
+    # An edit notifies nobody, and a new vulnerability should. This goes before
+    # the edit, which records it as announced: failing in between repeats the
+    # comment rather than losing it.
     if fresh:
         text = "More vulnerabilities are fixed but not released:\n\n"
         api("POST", f"{path}/comments", {"body": text + "\n".join(_by_package(fresh))})
+    if issue["body"].replace("\r\n", "\n").strip() != body.strip():
+        api("PATCH", path, {"body": body})
     return f"#{issue['number']} is up to date."
