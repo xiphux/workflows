@@ -122,13 +122,13 @@ def _describe(before: dict[str, str], after: dict[str, str], paths: list[str]) -
         if name in paths:
             lines.append(f"`{name}` changed")
         elif old is None:
-            lines.append(f"`{name}` {new} added")
+            lines.append(f"`{name}` `{new}` added")
         elif new is None:
-            lines.append(f"`{name}` {old} removed")
+            lines.append(f"`{name}` `{old}` removed")
         elif max(len(old), len(new)) > 200:
             lines.append(f"`{name}` changed")
         else:
-            lines.append(f"`{name}` {old} → {new}")
+            lines.append(f"`{name}` `{old}` → `{new}`")
     return lines
 
 

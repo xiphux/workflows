@@ -23,7 +23,7 @@ class LibraryReportTest(RepositoryTest):
         self.commit(manifest("^7.0.0"), 40)
         report = self.build()
         self.assertTrue(report.due)
-        self.assertEqual(report.changes, ["`dependencies jose` ^6.0.0 → ^7.0.0"])
+        self.assertEqual(report.changes, ["`dependencies jose` `^6.0.0` → `^7.0.0`"])
 
     def test_a_recent_change_is_not_due(self):
         self.commit(manifest("^6.0.0"), 90, tag="v1.0.0")
@@ -129,7 +129,7 @@ class BinaryReportTest(RepositoryTest):
     def test_a_package_bundled_since_the_release_counts_as_added(self):
         self.commit(pnpm(tool="1.0.0"), 90, tag="v1.0.0")
         self.commit(pnpm(tool="1.0.0", inlined="1.5.0"), 40)
-        self.assertEqual(self.build(bundled=["inlined"]).changes, ["`inlined` 1.5.0 added"])
+        self.assertEqual(self.build(bundled=["inlined"]).changes, ["`inlined` `1.5.0` added"])
 
 
 class ImageReportTest(RepositoryTest):
