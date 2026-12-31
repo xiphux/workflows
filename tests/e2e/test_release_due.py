@@ -137,3 +137,19 @@ class ReleaseDueTest(RepositoryTest):
 
         Server.releases[-1]["draft"] = False
         self.assertIn("Closed #1", self.run_action())
+
+    def test_a_failed_release_leaves_its_changelog_entries_waiting(self):
+        released = "## v1.0.0\n\n- One\n"
+        files = {"Cargo.toml": MANIFEST, "Cargo.lock": LOCK.format("1.0.1")}
+        self.commit({**files, "CHANGELOG.md": f"## Unreleased\n\n{released}"}, 50, tag="v1.0.0")
+        Server.releases = [{"tag_name": "v1.0.0", "draft": False}]
+        self.commit({"CHANGELOG.md": f"## Unreleased\n\n- Two\n\n{released}"}, 40)
+        self.assertIn("Opened #1", self.run_action())
+
+        versioned = f"## Unreleased\n\n## v1.1.0\n\n- Two\n\n{released}"
+        self.commit({"CHANGELOG.md": versioned}, 0, tag="v1.1.0")
+        self.assertIn("up to date", self.run_action())
+        self.assertEqual(Server.patches, [])
+
+        Server.releases.append({"tag_name": "v1.1.0", "draft": False})
+        self.assertIn("Closed #1", self.run_action())

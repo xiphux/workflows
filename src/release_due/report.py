@@ -133,8 +133,8 @@ def _describe(before: dict[str, str], after: dict[str, str], paths: list[str]) -
     return lines
 
 
-def _waiting(repo: Repo, ref: str) -> str:
-    return unreleased(repo.read(ref, "CHANGELOG.md") or "")
+def _waiting(repo: Repo, ref: str, release: str) -> str:
+    return unreleased(repo.read(ref, "CHANGELOG.md") or "", release)
 
 
 def build(
@@ -182,5 +182,5 @@ def build(
         then = _shipped_state(repo, cutoff, config)
         if _differing(released, then) & _differing(released, current):
             report.changes = _describe(released, current, config.paths)
-        report.changelog_waiting = bool(_waiting(repo, cutoff) and _waiting(repo, "HEAD"))
+        report.changelog_waiting = all(_waiting(repo, ref, release) for ref in (cutoff, "HEAD"))
     return report

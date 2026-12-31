@@ -14,7 +14,7 @@ Renovate keeps the default branch current, but a binary or a container image hol
 
 - **at once**, the release has a known vulnerability that the default branch has fixed. For a lockfile, one rated high or critical, or not rated; for an image, one rated high or critical.
 - **after 30 days**, something that ships still differs from the release.
-- **after 30 days**, entries are still under `## Unreleased` in `CHANGELOG.md`.
+- **after 30 days**, `CHANGELOG.md` still has entries that were not released: those under `## Unreleased`, and under any later version whose release failed.
 
 The issue is updated in place, gets a comment when a new vulnerability joins it, and is closed by the check that follows the release. A tag counts as released once it has a GitHub release, so if publishing fails before that, the issue stays open. Closing it by hand hides it until the next check. A vulnerability the default branch has too is not reported, since releasing would not fix it.
 
@@ -37,7 +37,8 @@ permissions: {}
 
 jobs:
   release-due:
-    # Only after a release, if that workflow also runs for something else.
+    # Only after a release, if that workflow also runs for something else. Tags
+    # without the `v` need another test.
     if: github.event_name != 'workflow_run' || startsWith(github.event.workflow_run.head_branch, 'v')
     permissions:
       contents: read

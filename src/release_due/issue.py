@@ -63,7 +63,7 @@ def render(report: Report) -> str:
     if report.changelog_waiting:
         parts += [
             "## Changelog",
-            f"Entries have been under `## Unreleased` for over {report.max_age_days} days.",
+            f"Entries in `CHANGELOG.md` have waited over {report.max_age_days} days.",
         ]
     if report.changes:
         changes = _fit([f"- {line}" for line in report.changes], MAX_CHANGE_CHARACTERS)
