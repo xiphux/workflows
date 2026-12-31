@@ -130,8 +130,9 @@ def uv_declared(lock: str, manifest: str) -> set[str]:
 def _parse_yaml_maps(text: str) -> dict:
     """Parse the YAML subset pnpm writes: nested block maps with scalar leaves.
 
-    Flow collections and block lists are kept as opaque text, since nothing
-    that says how packages depend on each other uses them.
+    Nothing that says how packages depend on each other uses a list or a flow
+    collection. A flow collection is kept as opaque text, and a block list is
+    not read: the later lines of an item can appear as keys of the map above.
     """
     # A key over 1024 characters is written "? key", its value below after ": ".
     text = re.sub(r"^( *)\? (.*)\n\1: ", r"\1\2:\n\1  ", text, flags=re.M)

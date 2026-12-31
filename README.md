@@ -57,11 +57,11 @@ Pin the commit, with its tag in the comment, and Renovate proposes the updates.
 | Input | Meaning | Default |
 | --- | --- | --- |
 | `kind` | See above. | required |
-| `bundled` | Development dependencies compiled into what ships, such as the ones a bundler inlines. | none |
+| `bundled` | For `binary` and `image`: development dependencies compiled into what ships, such as the ones a bundler inlines. | none |
 | `paths` | Files or directories that ship as they are. Any change counts. | none |
-| `manifests` | A library's published `package.json` files. | `package.json` |
-| `image` | The image, without a tag. It must be public. | `ghcr.io/<repository>` |
-| `branch-tag` | The image tag the default branch publishes. | `main` |
+| `manifests` | For `library`: its published `package.json` files. | `package.json` |
+| `image` | For `image`: its name, without a tag. It must be public. | `ghcr.io/<repository>` |
+| `branch-tag` | For `image`: the tag the default branch publishes. | `main` |
 | `max-age-days` | How long a change may wait. | `30` |
 
 Lists are separated by whitespace.
@@ -76,4 +76,4 @@ Lists are separated by whitespace.
 
 ## Releasing
 
-Tag a commit on `main`: `git tag v1.0.1 && git push origin v1.0.1`. Callers pin a commit, so nothing changes for them until they take the update. A change to an input that breaks callers is a major version.
+Tag a commit on `main`: `git tag v1.0.1 && git push origin v1.0.1`. Callers pin a commit, so nothing changes for them until they take the update. A change to an input that breaks callers is a major version, and so is needing a permission that callers do not grant yet: GitHub refuses to start such a call.
