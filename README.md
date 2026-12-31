@@ -68,7 +68,9 @@ Lists are separated by whitespace.
 
 ### Limits
 
-- The last release is the nearest version tag (`v1.2.3` or `1.2.3`) that the default branch contains. An image's tag is that without the `v`.
+- The last release is the nearest version tag (`v1.2.3` or `1.2.3`) that the default branch contains. A prerelease such as `v1.2.3-alpha.1` counts. An image's tag is the version tag without the `v`.
+- A repository can call this once: a second call would share the first one's issue.
+- A `.grype.yaml` at the repository's root applies to both image scans, so a finding it ignores is not reported.
 - Cargo workspaces, and pnpm or uv projects that are not at the repository's root, are not supported.
 - For `binary` and `image`, the names and versions of shipped packages are sent to [OSV](https://osv.dev). Mind that in a private repository with private packages.
 

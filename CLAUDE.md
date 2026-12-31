@@ -15,7 +15,7 @@ env -u GITHUB_TOKEN GITHUB_WORKSPACE=../foundry GITHUB_REPOSITORY=xiphux/foundry
   INPUT_KIND=binary python3 -I release-due/run.py
 ```
 
-Set `GITHUB_TOKEN` and the last command writes to the real repository's issues.
+Without `-u GITHUB_TOKEN`, and with a token set, the last command writes to the real repository's issues.
 
 ## Layout
 
