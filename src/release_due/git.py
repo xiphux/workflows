@@ -1,5 +1,6 @@
 """Reads a repository at a given commit, without touching its working tree."""
 
+import posixpath
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -60,5 +61,8 @@ class Repo:
 
     def object_id(self, ref: str, path: str) -> str | None:
         """The hash of a file or directory at `ref`: equal hashes, equal content."""
-        entry = self._run("ls-tree", ref, "--", path.rstrip("/"))
+        path = posixpath.normpath(path)
+        if path == ".":
+            return self._run("rev-parse", f"{ref}^{{tree}}").strip()
+        entry = self._run("ls-tree", ref, "--", path)
         return entry.split()[2] if entry.strip() else None

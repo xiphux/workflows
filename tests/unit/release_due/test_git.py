@@ -39,3 +39,11 @@ class RepoTest(RepositoryTest):
         self.assertNotEqual(
             self.repo.object_id("v1.0.0", "dir/"), self.repo.object_id("HEAD", "dir/")
         )
+
+    def test_the_root_is_the_whole_repository(self):
+        self.commit({"a": "1", "b": "1"}, 60, tag="v1.0.0")
+        self.commit({"b": "2"}, 10)
+        for root in (".", "./"):
+            self.assertNotEqual(
+                self.repo.object_id("v1.0.0", root), self.repo.object_id("HEAD", root)
+            )
