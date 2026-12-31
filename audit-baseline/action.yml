@@ -1,0 +1,26 @@
+name: Find the audit baseline
+description: The last commit of the target branch whose audit passed
+inputs:
+  workflows:
+    description: >-
+      File names of the workflows whose runs on a push include the audit,
+      separated by whitespace
+    required: true
+  job:
+    description: The name of the job that audits in those workflows, in any case
+    default: checks
+outputs:
+  sha:
+    description: The commit, or empty if no run can vouch for one
+    value: ${{ steps.find.outputs.sha }}
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: bash
+      env:
+        INPUT_WORKFLOWS: ${{ inputs.workflows }}
+        INPUT_JOB: ${{ inputs.job }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 -I "$GITHUB_ACTION_PATH/run.py"

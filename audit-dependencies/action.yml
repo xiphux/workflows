@@ -1,0 +1,29 @@
+name: Audit dependencies
+description: Fail on the high and critical npm advisories that a change adds
+inputs:
+  workflows:
+    description: >-
+      File names of the workflows whose runs on a push include the audit,
+      separated by whitespace
+    required: true
+  job:
+    description: The name of the job that audits in those workflows, in any case
+    default: checks
+  directory:
+    description: The project to audit, relative to the repository's root
+    default: .
+  production-only:
+    description: Leave out development dependencies
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        INPUT_WORKFLOWS: ${{ inputs.workflows }}
+        INPUT_JOB: ${{ inputs.job }}
+        INPUT_DIRECTORY: ${{ inputs.directory }}
+        INPUT_PRODUCTION_ONLY: ${{ inputs.production-only }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 -I "$GITHUB_ACTION_PATH/run.py"
