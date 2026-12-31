@@ -1,0 +1,45 @@
+name: actionlint
+description: Check the workflows for mistakes
+inputs:
+  directories:
+    description: The directories that hold a .github directory, separated by whitespace
+    default: .
+runs:
+  using: composite
+  steps:
+    # The release rather than the image, which is only on Docker Hub, where
+    # pulls from shared runners are limited.
+    - shell: bash
+      env:
+        DIRECTORIES: ${{ inputs.directories }}
+        ACTIONLINT_VERSION: 1.7.12
+        ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      run: |
+        tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/$tarball" \
+          "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$tarball"
+        echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c -
+        tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" actionlint
+        status=0
+        read -r -d '' -a directories <<< "$DIRECTORIES" || true
+        if [ "${#directories[@]}" = 0 ]; then
+          echo "::error::\`directories\` names no directory."
+          exit 1
+        fi
+        for directory in "${directories[@]}"; do
+          if ! compgen -G "$directory/.github/workflows/*.y*ml" > /dev/null; then
+            echo "::error::$directory has no workflows."
+            exit 1
+          fi
+          # Below a repository's root, actionlint would check the root's
+          # workflows instead, so it gets a copy that looks like one.
+          project=$directory
+          if [ ! -e "$directory/.git" ]; then
+            project=$(mktemp -d)
+            cp -R "$directory/." "$project"
+            mkdir "$project/.git"
+          fi
+          echo "Checking $directory"
+          (cd "$project" && "$RUNNER_TEMP/actionlint" -color) || status=1
+        done
+        exit "$status"

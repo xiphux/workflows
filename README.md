@@ -1,12 +1,23 @@
 # workflows
 
-Shared GitHub Actions workflows for xiphux's repositories.
+Shared GitHub Actions workflows and actions for xiphux's repositories.
 
 | Workflow | Use |
 | --- | --- |
 | [`release-due.yml`](#release-due) | Keeps an issue open while a project has something worth releasing. |
 | [`ghcr-cleanup.yml`](#ghcr-cleanup) | Deletes old commit images from GitHub's container registry. |
 | [`prune-pr-caches.yml`](#prune-pull-request-caches) | Deletes the Actions caches of closed pull requests. |
+
+A workflow is a job of its own. An action is a step in a project's own job, so it adds no billed minute in a private repository.
+
+| Action | Use |
+| --- | --- |
+| [`audit-dependencies`](#audit-dependencies) | Fails on the serious npm advisories that a change adds. |
+| [`audit-baseline`](#audit-dependencies) | Finds what to compare with, for an audit of another kind. |
+| [`gitleaks`](#checks) | Fails on a secret in the commit or its history. |
+| [`actionlint`](#checks) | Checks the workflows for mistakes. |
+| [`zizmor`](#checks) | Checks the workflows and actions for security problems. |
+| [`hadolint`](#checks) | Checks Dockerfiles for mistakes. |
 
 This repository is public because a public repository cannot call a workflow in a private one. Nothing secret, and no detail of a private project, belongs here. A project's settings live in its own caller.
 
@@ -163,6 +174,73 @@ Weekly suits a private repository, where each run is billed as a whole minute. A
 ```
 
 A fork's pull request has a read-only token, so the job then needs `if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository`.
+
+## Checks
+
+Put these in one job that runs on every push and pull request:
+
+```yaml
+jobs:
+  checks:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # for the audit
+    steps:
+      - uses: actions/checkout@<commit> # v7.0.1
+        with:
+          fetch-depth: 0 # for the audit and gitleaks
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@<commit> # v6.1.1
+
+      - uses: xiphux/workflows/audit-dependencies@<commit> # v1.3.0
+        with:
+          workflows: ci.yml
+
+      - uses: xiphux/workflows/gitleaks@<commit> # v1.3.0
+        if: ${{ !cancelled() }}
+
+      - uses: xiphux/workflows/actionlint@<commit> # v1.3.0
+        if: ${{ !cancelled() }}
+
+      - uses: xiphux/workflows/zizmor@<commit> # v1.3.0
+        if: ${{ !cancelled() }}
+
+      - uses: xiphux/workflows/hadolint@<commit> # v1.3.0
+        if: ${{ !cancelled() }}
+```
+
+`!cancelled()` runs each one even if an earlier one failed, so that no failure hides another.
+
+- **gitleaks** reads the project's `.gitleaks.toml` and `.gitleaksignore`. Allow a false positive with a `gitleaks:allow` comment on its line, or by its fingerprint in `.gitleaksignore` once it is in the history.
+- **actionlint** takes `directories`, if there are other `.github` directories to check, as in a template: `. template`. It reads `.github/actionlint.yaml`.
+- **zizmor** reads `.github/zizmor.yml`.
+- **hadolint** takes `dockerfiles`, which is `Dockerfile` by default. Leave it out of a project that has none.
+
+Lists are separated by whitespace.
+
+## Audit dependencies
+
+Failing on every known advisory would block every pull request as soon as one is published, and two that each fix one could never merge. This action fails only on a high or critical advisory that the change adds. One that was there before is a warning, unless only development dependencies had it and now production ones do.
+
+It compares with the last commit of the target branch whose audit passed, which it finds in the workflow runs. A push of several commits, or one after a failed run, therefore cannot slip an advisory in.
+
+| Input | Meaning | Default |
+| --- | --- | --- |
+| `workflows` | File names of the workflows that audit on a push. If `deploy.yml` calls `ci.yml`, that is `deploy.yml`. | required |
+| `job` | The name of the job that audits in those workflows, in any case. | `checks` |
+| `directory` | The project, which has a `pnpm-lock.yaml` or a `package-lock.json`. | `.` |
+| `production-only` | Leave out development dependencies. | `false` |
+
+- The audit has to run on every push, in a job that nothing skips. An earlier pass says nothing about advisories published since.
+- To accept an advisory after a review, add it to pnpm's `auditConfig.ignoreGhsas` with the reason. npm has no such list.
+- An `.npmrc` or `pnpm-workspace.yaml` that sets a proxy or a certificate is refused, because the audit could then be answered by something other than the registry.
+- Manual runs are never compared with, because one may have checked out an older commit than it is recorded against.
+- Locally, from the project: `python3 ../workflows/audit-dependencies/run.py`. It compares with HEAD's parent.
+
+For another ecosystem, `audit-baseline` takes the same `workflows` and `job`, and its output `sha` is the commit to compare with. It is empty if there is none, and everything then counts as new.
 
 ## Releasing
 

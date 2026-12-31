@@ -1,0 +1,21 @@
+name: hadolint
+description: Check Dockerfiles for mistakes
+inputs:
+  dockerfiles:
+    description: The files to check, separated by whitespace
+    default: Dockerfile
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        DOCKERFILES: ${{ inputs.dockerfiles }}
+      run: |
+        read -r -d '' -a dockerfiles <<< "$DOCKERFILES" || true
+        if [ "${#dockerfiles[@]}" = 0 ]; then
+          echo "::error::\`dockerfiles\` names no Dockerfile."
+          exit 1
+        fi
+        docker run --rm -v "$PWD:/repo:ro" -w /repo \
+          ghcr.io/hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d \
+          hadolint "${dockerfiles[@]}"

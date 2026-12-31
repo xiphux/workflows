@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Shared, reusable GitHub Actions workflows. README.md says what each one does and how a project calls it.
+Shared GitHub Actions: reusable workflows, and actions that projects use as steps. README.md says what each one does and how a project calls it.
 
 ## Commands
 
@@ -20,8 +20,8 @@ Without `-u GITHUB_TOKEN`, and with a token set, the last command writes to the 
 ## Layout
 
 - `.github/workflows/<name>.yml`: a reusable workflow (`ci.yml` is this repository's own). GitHub requires them to be directly in this directory.
-- `<name>/action.yml`: the action the workflow runs, with a small entry point.
-- `src/<name>/`: its code. `src/shared/` is for what several of them use. `tests/unit/` mirrors it one to one, and `tests/e2e/` runs the entry point against stand-in servers.
+- `<name>/action.yml`: an action, which a workflow here runs or projects use directly. One with code has a small entry point beside it.
+- `src/<name>/`: its code. The two audit actions share `src/audit/`. `src/shared/` is for what several of them use. `tests/unit/` mirrors it one to one, and `tests/e2e/` runs the entry point against stand-in servers.
 
 ## Rules
 

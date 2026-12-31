@@ -4,15 +4,36 @@
   commitMessagePrefix: 'deps:',
   prConcurrentLimit: 5,
 
-  // Images run with `docker run`, which no built-in manager reads. The tag
-  // and digest move together.
+  // What no built-in manager reads: images run with `docker run`, whose tag
+  // and digest move together, and actionlint's release.
   customManagers: [
     {
       customType: 'regex',
       description: 'Images pinned in scripts and workflows',
-      managerFilePatterns: ['/^\\.github/workflows/.+\\.yml$/', '/^src/.+\\.py$/'],
+      managerFilePatterns: ['/^\\.github/workflows/.+\\.yml$/', '/^src/.+\\.py$/', '/^[^/]+/action\\.yml$/'],
       matchStrings: ['(?<depName>ghcr\\.io/[\\w./-]+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})'],
       datasourceTemplate: 'docker',
+    },
+    {
+      customType: 'regex',
+      description: 'actionlint',
+      managerFilePatterns: ['/^actionlint/action\\.yml$/'],
+      matchStrings: ['ACTIONLINT_VERSION: (?<currentValue>[0-9.]+)'],
+      depNameTemplate: 'rhysd/actionlint',
+      datasourceTemplate: 'github-releases',
+      extractVersionTemplate: '^v(?<version>.*)$',
+    },
+  ],
+
+  packageRules: [
+    // Renovate cannot compute the checksum beside the version, so CI fails
+    // until somebody copies it.
+    {
+      matchPackageNames: ['rhysd/actionlint'],
+      automerge: false,
+      prBodyNotes: [
+        "Set `ACTIONLINT_SHA256` to the `linux_amd64` tarball's, from the release's `checksums.txt`.",
+      ],
     },
   ],
 }
