@@ -1,0 +1,14 @@
+name: OIDC subject
+description: Print what a cloud role sees in this job's OIDC token, never the token
+inputs:
+  audience:
+    description: Who the token is for
+    default: sts.amazonaws.com
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        INPUT_AUDIENCE: ${{ inputs.audience }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 -I "$GITHUB_ACTION_PATH/run.py"

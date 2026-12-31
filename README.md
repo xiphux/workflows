@@ -20,6 +20,7 @@ A workflow is a job of its own. An action is a step in a project's own job, so i
 | [`hadolint`](#checks) | Checks Dockerfiles for mistakes. |
 | [`changelog`](#changelog) | Checks `CHANGELOG.md`, and takes a release's notes from it. |
 | [`playwright-browsers`](#playwright-browsers) | Installs the browsers for a project's Playwright tests, from a cache if possible. |
+| [`oidc-subject`](#oidc-subject) | Prints what a cloud role's trust policy has to match. |
 
 This repository is public because a public repository cannot call a workflow in a private one. Nothing secret, and no detail of a private project, belongs here. A project's settings live in its own caller.
 
@@ -335,6 +336,48 @@ Installs the browsers that the project's version of Playwright wants, and the sy
 | `directory` | The project whose `node_modules` has Playwright. | `.` |
 
 It needs an Ubuntu runner that GitHub hosts. Give the job a few minutes more than its tests take: three stalled attempts last over nine.
+
+## OIDC subject
+
+A role that trusts GitHub's OIDC tokens has to match their subject exactly, and a mismatch only says that access was denied. This action prints the claims of the token that its job gets, and the repository's settings for the subject. It never prints the token, and changes nothing.
+
+It is a step and not a workflow to call, because a token requested in a called workflow names that workflow. Add `.github/workflows/oidc-subject.yml` to the project, and run it by hand on the branch that deploys:
+
+```yaml
+name: OIDC subject
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: An existing environment to read a token from too
+        type: string
+
+permissions: {}
+
+jobs:
+  subject:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+      actions: read # for the repository's settings
+    steps:
+      - uses: xiphux/workflows/oidc-subject@<commit> # v1.5.0
+
+  in-environment:
+    if: inputs.environment != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      actions: read
+    steps:
+      - uses: xiphux/workflows/oidc-subject@<commit> # v1.5.0
+```
+
+GitHub creates an environment that a job names if there is none, so name an existing one. The run also appears among that environment's deployments. If the deploy job is in a called workflow, its token's `job_workflow_ref` names that workflow instead of this one. `audience` is `sts.amazonaws.com` by default.
 
 ## Releasing
 
