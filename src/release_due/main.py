@@ -5,8 +5,10 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
+from shared.github import github_api
+
 from .git import Repo
-from .issue import github_api, published_releases, render, sync
+from .issue import published_releases, render, sync
 from .report import Config, build
 
 # The kinds that an input means something for, where that is not all of them.

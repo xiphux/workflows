@@ -4,7 +4,8 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from .http import request
+from shared.http import request
+
 from .lockfiles import Package
 
 # OSV accepts up to 1000 queries in a batch.

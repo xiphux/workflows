@@ -20,6 +20,7 @@ def request(
     method: str | None = None,
     headers: dict[str, str] | None = None,
 ) -> Any:
+    """The decoded answer, or None if it is empty, as a deletion's is."""
     data = None if body is None else json.dumps(body).encode()
     call = urllib.request.Request(
         url,
@@ -33,11 +34,12 @@ def request(
     for attempt in range(1, attempts + 1):
         try:
             with urllib.request.urlopen(call, timeout=TIMEOUT_SECONDS) as response:
-                return json.load(response)
+                answer = response.read()
+                return json.loads(answer) if answer else None
         except urllib.error.HTTPError as error:
             if error.code < 500 or attempt == attempts:
-                answer = error.read(ANSWER_BYTES).decode(errors="replace")
-                error.add_note(f"{call.get_method()} {url} answered: {answer}")
+                reason = error.read(ANSWER_BYTES).decode(errors="replace")
+                error.add_note(f"{call.get_method()} {url} answered: {reason}")
                 raise
         except (OSError, http.client.HTTPException):
             if attempt == attempts:

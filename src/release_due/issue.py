@@ -1,11 +1,10 @@
 """Keeps one GitHub issue in step with whether a release is due."""
 
 import re
-from collections.abc import Callable
-from typing import Any
+
+from shared.github import Api
 
 from .advisories import Advisory
-from .http import request
 from .report import Report
 
 TITLE = "Release due"
@@ -19,8 +18,6 @@ MARKER = re.compile(r"<!-- release-due:([^>]*)-->")
 MAX_LINKS_PER_PACKAGE = 10
 MAX_ADVISORY_CHARACTERS = 20_000
 MAX_CHANGE_CHARACTERS = 10_000
-
-Api = Callable[..., Any]
 
 
 def _fit(lines: list[str], limit: int) -> str:
@@ -77,19 +74,6 @@ def render(report: Report) -> str:
         "Closing it by hand hides it until the next scheduled check."
     )
     return "\n\n".join(parts) + "\n"
-
-
-def github_api(url: str, repository: str, token: str) -> Api:
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "Authorization": f"Bearer {token}",
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
-
-    def call(method: str, path: str, body: Any = None) -> Any:
-        return request(f"{url}/repos/{repository}{path}", body, method=method, headers=headers)
-
-    return call
 
 
 def published_releases(api: Api) -> set[str]:

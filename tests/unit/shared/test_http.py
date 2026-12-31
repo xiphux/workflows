@@ -4,7 +4,7 @@ import unittest
 import urllib.error
 from unittest.mock import patch
 
-from release_due import http as subject
+from shared import http as subject
 
 
 class RequestTest(unittest.TestCase):
@@ -35,6 +35,14 @@ class RequestTest(unittest.TestCase):
 
     def test_never_repeats_a_write(self):
         self.assertEqual(self.attempts(502, body={}), 1)
+
+    def test_accepts_an_empty_answer(self):
+        for answer, expected in ((b"", None), (b"[1]", [1])):
+            with (
+                self.subTest(answer),
+                patch.object(subject.urllib.request, "urlopen", return_value=io.BytesIO(answer)),
+            ):
+                self.assertEqual(subject.request("https://x"), expected)
 
     def test_shows_what_the_server_answered(self):
         body = io.BytesIO(b"Resource not accessible")
