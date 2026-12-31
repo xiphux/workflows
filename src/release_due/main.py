@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .git import Repo
-from .issue import github_api, render, sync
+from .issue import github_api, published_releases, render, sync
 from .report import Config, build
 
 # The kinds that an input means something for, where that is not all of them.
@@ -49,13 +49,25 @@ def main() -> None:
     if env.get("GITHUB_REF_TYPE") == "tag" and not repo.is_head(f"origin/{env['DEFAULT_BRANCH']}"):
         print("The default branch is not at this tag: leaving the issue to the next check.")
         return
-    report = build(repo, config, datetime.now(UTC))
-    if report is None:
-        print("There is no release yet, so none can be due.")
-        return
     token = env.get("GITHUB_TOKEN")
+    api = None
+    published = None
     if token:
         url = env.get("GITHUB_API_URL", "https://api.github.com")
-        print(sync(report, github_api(url, env["GITHUB_REPOSITORY"], token)))
+        api = github_api(url, env["GITHUB_REPOSITORY"], token)
+        # A project without GitHub releases goes by its tags alone.
+        published = published_releases(api) or None
+    if (
+        env.get("GITHUB_REF_TYPE") == "tag"
+        and published
+        and env["GITHUB_REF_NAME"] not in published
+    ):
+        print("This tag has no GitHub release yet: leaving the issue to the next check.")
+        return
+    report = build(repo, config, datetime.now(UTC), published)
+    if report is None:
+        print("There is no release yet, so none can be due.")
+    elif api:
+        print(sync(report, api))
     else:
         print(render(report) if report.due else "No release is due.")

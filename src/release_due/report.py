@@ -1,5 +1,6 @@
 """Decides whether a release is due, and says why."""
 
+from collections.abc import Container
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -136,13 +137,18 @@ def _waiting(repo: Repo, ref: str) -> str:
     return unreleased(repo.read(ref, "CHANGELOG.md") or "")
 
 
-def build(repo: Repo, config: Config, now: datetime) -> Report | None:
-    """The state of the last release, or None if there has not been one."""
+def build(
+    repo: Repo, config: Config, now: datetime, published: Container[str] | None = None
+) -> Report | None:
+    """The state of the last release, or None if there has not been one.
+
+    Every version tag is a release, unless given the published ones.
+    """
     if config.kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}, not {config.kind!r}")
     if repo.is_shallow():
         raise ValueError("the checkout is shallow: fetch the full history (fetch-depth: 0)")
-    release = repo.last_release()
+    release = repo.last_release(published)
     if release is None:
         return None
 

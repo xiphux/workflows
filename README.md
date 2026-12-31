@@ -16,7 +16,7 @@ Renovate keeps the default branch current, but a binary or a container image hol
 - **after 30 days**, something that ships still differs from the release.
 - **after 30 days**, entries are still under `## Unreleased` in `CHANGELOG.md`.
 
-The issue is updated in place, gets a comment when a new vulnerability joins it, and is closed after the release: by the tag's own run if the default branch is still at that commit, or else by the next check. Closing it by hand hides it until the next check. A vulnerability the default branch has too is not reported, since releasing would not fix it.
+The issue is updated in place, gets a comment when a new vulnerability joins it, and is closed by the check that follows the release. A tag counts as released once it has a GitHub release, so if publishing fails before that, the issue stays open. Closing it by hand hides it until the next check. A vulnerability the default branch has too is not reported, since releasing would not fix it.
 
 ### Using it
 
@@ -28,14 +28,17 @@ name: Release due
 on:
   schedule:
     - cron: '23 14 * * 1' # Mondays, after Renovate's lock file maintenance
-  push:
-    tags: ['v[0-9]*.*.*', '[0-9]*.*.*'] # closes the issue on release, see above
+  workflow_run:
+    workflows: [Release] # the name of the one that releases; closes the issue
+    types: [completed]
   workflow_dispatch:
 
 permissions: {}
 
 jobs:
   release-due:
+    # Only after a release, if that workflow also runs for something else.
+    if: github.event_name != 'workflow_run' || startsWith(github.event.workflow_run.head_branch, 'v')
     permissions:
       contents: read
       issues: write
@@ -45,6 +48,8 @@ jobs:
 ```
 
 Pin the commit, with its tag in the comment, and Renovate proposes the updates.
+
+`release: published` would be the obvious trigger, but GitHub starts nothing for a release that a workflow created with its own token. zizmor warns about `workflow_run`, which is dangerous when the run uses code or artifacts from the run before it. This one checks out only the default branch.
 
 ### What counts as shipping
 
@@ -68,7 +73,7 @@ Lists are separated by whitespace.
 
 ### Limits
 
-- The last release is the nearest version tag (`v1.2.3` or `1.2.3`) that the default branch contains. A prerelease such as `v1.2.3-alpha.1` counts. An image's tag is the version tag without the `v`.
+- The last release is the nearest version tag (`v1.2.3` or `1.2.3`) that the default branch contains. If the project has GitHub releases, the tag must have one; create it last, after everything else is published. A prerelease such as `v1.2.3-alpha.1` counts. An image's tag is the version tag without the `v`.
 - A repository can call this once: a second call would share the first one's issue.
 - A `.grype.yaml` at the repository's root applies to both image scans, so a finding it ignores is not reported.
 - Cargo and pnpm workspaces, and projects that are not at the repository's root, are not supported.

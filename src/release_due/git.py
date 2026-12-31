@@ -2,6 +2,7 @@
 
 import posixpath
 import subprocess
+from collections.abc import Container
 from datetime import datetime
 from pathlib import Path
 
@@ -21,19 +22,16 @@ class Repo:
     def is_shallow(self) -> bool:
         return self._run("rev-parse", "--is-shallow-repository").strip() == "true"
 
-    def last_release(self) -> str | None:
-        """The nearest version tag reachable from HEAD, with or without a "v"."""
-        tags = self._run("tag", "--merged", "HEAD", "--list", "v[0-9]*.*.*", "[0-9]*.*.*")
-        if not tags.strip():
+    def last_release(self, published: Container[str] | None = None) -> str | None:
+        """The nearest version tag reachable from HEAD, with or without a "v".
+
+        Given the published ones, any other tag is passed over.
+        """
+        tags = self._run("tag", "--merged", "HEAD", "--list", "v[0-9]*.*.*", "[0-9]*.*.*").split()
+        matches = [f"--match={tag}" for tag in tags if published is None or tag in published]
+        if not matches:
             return None
-        return self._run(
-            "describe",
-            "--tags",
-            "--abbrev=0",
-            "--match=v[0-9]*.*.*",
-            "--match=[0-9]*.*.*",
-            "HEAD",
-        ).strip()
+        return self._run("describe", "--tags", "--abbrev=0", *matches, "HEAD").strip()
 
     def is_head(self, ref: str) -> bool:
         head, commit = self._run("rev-parse", "HEAD", f"{ref}^{{commit}}").split()

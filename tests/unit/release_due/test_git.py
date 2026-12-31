@@ -20,6 +20,13 @@ class RepoTest(RepositoryTest):
         self.commit({"a": "1"}, 90, tag="12.0.0")
         self.assertEqual(self.repo.last_release(), "12.0.0")
 
+    def test_passes_over_a_tag_that_was_not_published(self):
+        self.commit({"a": "1"}, 90, tag="v1.0.0")
+        self.commit({"a": "2"}, 60, tag="v1.1.0")
+        self.commit({"a": "3"}, 30, tag="v1.2.0")
+        self.assertEqual(self.repo.last_release({"v1.0.0", "v1.1.0"}), "v1.1.0")
+        self.assertIsNone(self.repo.last_release({"v0.9.0"}))
+
     def test_no_release(self):
         self.commit({"a": "1"}, 90)
         self.assertIsNone(self.repo.last_release())

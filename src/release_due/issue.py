@@ -92,6 +92,12 @@ def github_api(url: str, repository: str, token: str) -> Api:
     return call
 
 
+def published_releases(api: Api) -> set[str]:
+    """The tags that have a GitHub release, up to the newest 100."""
+    releases = api("GET", "/releases?per_page=100")
+    return {release["tag_name"] for release in releases if not release["draft"]}
+
+
 def _find(api: Api) -> dict | None:
     issues = api("GET", "/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100")
     return next(

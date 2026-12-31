@@ -25,6 +25,7 @@ version = "{}"
 
 class Server(BaseHTTPRequestHandler):
     issues: list[dict]
+    releases: list[dict]
     patches: list[dict]
 
     def _reply(self, value):
@@ -38,7 +39,10 @@ class Server(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(int(self.headers["Content-Length"])))
 
     def do_GET(self):
-        self._reply({"id": "VULN-1"} if self.path.startswith("/v1/vulns/") else self.issues)
+        if self.path.startswith("/v1/vulns/"):
+            self._reply({"id": "VULN-1"})
+        else:
+            self._reply(self.releases if "/releases?" in self.path else self.issues)
 
     def do_POST(self):
         body = self._body()
@@ -67,7 +71,7 @@ class Server(BaseHTTPRequestHandler):
 class ReleaseDueTest(RepositoryTest):
     def setUp(self):
         super().setUp()
-        Server.issues, Server.patches = [], []
+        Server.issues, Server.patches, Server.releases = [], [], []
         server = ThreadingHTTPServer(("127.0.0.1", 0), Server)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
@@ -105,7 +109,7 @@ class ReleaseDueTest(RepositoryTest):
         self.commit({"Cargo.toml": MANIFEST, "Cargo.lock": LOCK.format("1.0.0")}, 5, tag="v1.0.0")
         self.commit({"Cargo.lock": LOCK.format("1.0.1")}, 1)
         self.run_action()
-        on_tag = {"GITHUB_REF_TYPE": "tag", "DEFAULT_BRANCH": "main"}
+        on_tag = {"GITHUB_REF_TYPE": "tag", "GITHUB_REF_NAME": "v1.1.0", "DEFAULT_BRANCH": "main"}
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
 
         self.git("checkout", "-q", "-b", "hotfix", "v1.0.0")
@@ -116,3 +120,20 @@ class ReleaseDueTest(RepositoryTest):
         self.git("checkout", "-q", "main")
         self.git("tag", "v1.1.0")
         self.assertIn("Closed #1", self.run_action(**on_tag))
+
+    def test_a_tag_whose_release_failed_leaves_the_issue_open(self):
+        self.commit({"Cargo.toml": MANIFEST, "Cargo.lock": LOCK.format("1.0.0")}, 5, tag="v1.0.0")
+        Server.releases = [{"tag_name": "v1.0.0", "draft": False}]
+        self.commit({"Cargo.lock": LOCK.format("1.0.1")}, 1)
+        self.assertIn("Opened #1", self.run_action())
+
+        self.git("tag", "v1.0.1")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        Server.releases.append({"tag_name": "v1.0.1", "draft": True})
+        self.assertIn("up to date", self.run_action())
+        on_tag = {"GITHUB_REF_TYPE": "tag", "GITHUB_REF_NAME": "v1.0.1", "DEFAULT_BRANCH": "main"}
+        self.assertIn("no GitHub release yet", self.run_action(**on_tag))
+        self.assertEqual(Server.patches, [])
+
+        Server.releases[-1]["draft"] = False
+        self.assertIn("Closed #1", self.run_action())
