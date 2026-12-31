@@ -77,3 +77,7 @@ Lists are separated by whitespace.
 ## Releasing
 
 Tag a commit on `main`: `git tag v1.0.1 && git push origin v1.0.1`. Callers pin a commit, so nothing changes for them until they take the update. A change to an input that breaks callers is a major version, and so is needing a permission that callers do not grant yet: GitHub refuses to start such a call.
+
+## License
+
+MIT — see `LICENSE`.
