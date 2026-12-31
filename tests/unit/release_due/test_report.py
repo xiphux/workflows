@@ -36,6 +36,13 @@ class LibraryReportTest(RepositoryTest):
         self.commit(manifest("^6.0.0"), 5)
         self.assertFalse(self.build().due)
 
+    def test_an_old_reverted_change_does_not_make_a_new_one_due(self):
+        original = {**manifest("^6.0.0"), "a/f": "1"}
+        self.commit(original, 90, tag="v1.0.0")
+        self.commit(manifest("^7.0.0"), 40)
+        self.commit({**original, "a/f": "2"}, 5)
+        self.assertFalse(self.build(paths=["a"]).due)
+
     def test_development_dependencies_do_not_count(self):
         self.commit(manifest("^6.0.0"), 90, tag="v1.0.0")
         self.commit(manifest("^6.0.0", vitest="^6.0.0"), 40)

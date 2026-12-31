@@ -111,12 +111,14 @@ def _check_settings(repo: Repo, release: str, config: Config) -> None:
         raise ValueError(f"bundled packages the project does not depend on: {', '.join(unknown)}")
 
 
+def _differing(before: dict[str, str], after: dict[str, str]) -> set[str]:
+    return {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
+
+
 def _describe(before: dict[str, str], after: dict[str, str], paths: list[str]) -> list[str]:
     lines = []
-    for name in sorted(before.keys() | after.keys()):
+    for name in sorted(_differing(before, after)):
         old, new = before.get(name), after.get(name)
-        if old == new:
-            continue
         if name in paths:
             lines.append(f"`{name}` changed")
         elif old is None:
@@ -167,11 +169,12 @@ def build(repo: Repo, config: Config, now: datetime) -> Report | None:
     report.urgent = [advisory for advisory in fixed if advisory.urgent]
     report.minor = [advisory for advisory in fixed if not advisory.urgent]
 
-    # Something has waited too long if it already differed from the release
-    # when the limit began, and still does.
     cutoff = repo.commit_before(now - timedelta(days=config.max_age_days), release)
     if cutoff:
-        if released != current and _shipped_state(repo, cutoff, config) != released:
+        # Something has waited too long if it already differed from the release
+        # then, and still does.
+        then = _shipped_state(repo, cutoff, config)
+        if _differing(released, then) & _differing(released, current):
             report.changes = _describe(released, current, config.paths)
         report.changelog_waiting = bool(_waiting(repo, cutoff) and _waiting(repo, "HEAD"))
     return report
