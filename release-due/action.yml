@@ -24,9 +24,6 @@ inputs:
   max-age-days:
     description: How long a change may wait for a release
     default: ''
-  token:
-    description: A token that can write issues
-    default: ${{ github.token }}
 runs:
   using: composite
   steps:
@@ -39,5 +36,5 @@ runs:
         INPUT_IMAGE: ${{ inputs.image }}
         INPUT_BRANCH_TAG: ${{ inputs.branch-tag }}
         INPUT_MAX_AGE_DAYS: ${{ inputs.max-age-days }}
-        GITHUB_TOKEN: ${{ inputs.token }}
+        GITHUB_TOKEN: ${{ github.token }}
       run: python3 -I "$GITHUB_ACTION_PATH/run.py"
