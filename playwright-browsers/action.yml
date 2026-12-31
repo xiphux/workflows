@@ -1,0 +1,29 @@
+name: Playwright browsers
+description: Install the browsers of the project's Playwright, from a cache if possible
+inputs:
+  browsers:
+    description: The browsers to install, separated by whitespace
+    default: chromium
+  directory:
+    description: The project that has Playwright installed, relative to the repository's root
+    default: .
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+      run: bash "$GITHUB_ACTION_PATH/key.sh"
+    # Without restore-keys, which would bring back the browsers of older
+    # versions and save them again with the new ones.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ steps.key.outputs.key }}
+    - shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+      run: bash "$GITHUB_ACTION_PATH/install.sh"

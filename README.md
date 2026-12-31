@@ -19,6 +19,7 @@ A workflow is a job of its own. An action is a step in a project's own job, so i
 | [`zizmor`](#checks) | Checks the workflows and actions for security problems. |
 | [`hadolint`](#checks) | Checks Dockerfiles for mistakes. |
 | [`changelog`](#changelog) | Checks `CHANGELOG.md`, and takes a release's notes from it. |
+| [`playwright-browsers`](#playwright-browsers) | Installs the browsers for a project's Playwright tests, from a cache if possible. |
 
 This repository is public because a public repository cannot call a workflow in a private one. Nothing secret, and no detail of a private project, belongs here. A project's settings live in its own caller.
 
@@ -317,6 +318,23 @@ In the workflow that releases, give it the tag. Do so before anything is publish
 The output `notes` is a file with the version's section and a link to its commits, and `prerelease` is `true` or `false`. Wrapped lines are joined, because GitHub shows a line break in a release's notes.
 
 Locally, from the project: `python3 ../workflows/changelog/run.py`, with the inputs as `INPUT_MANIFESTS` and `INPUT_TAG`. A tag also needs `GITHUB_REPOSITORY`, and prints the notes.
+
+## Playwright browsers
+
+Installs the browsers that the project's version of Playwright wants, and the system packages they need. The browsers are cached, and an install that stalls is tried again. Use it after the project's packages are installed:
+
+```yaml
+      - uses: xiphux/workflows/playwright-browsers@<commit> # v1.5.0
+        with:
+          browsers: chromium webkit
+```
+
+| Input | Meaning | Default |
+| --- | --- | --- |
+| `browsers` | The browsers to install, separated by whitespace. | `chromium` |
+| `directory` | The project whose `node_modules` has Playwright. | `.` |
+
+It needs an Ubuntu runner that GitHub hosts. Give the job a few minutes more than its tests take: three stalled attempts last over nine.
 
 ## Releasing
 
