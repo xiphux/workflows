@@ -1,5 +1,6 @@
 """JSON over HTTP, retrying what is worth retrying."""
 
+import http.client
 import json
 import time
 import urllib.error
@@ -34,7 +35,7 @@ def request(
         except urllib.error.HTTPError as error:
             if error.code < 500 or attempt == attempts:
                 raise
-        except (urllib.error.URLError, TimeoutError):
+        except (OSError, http.client.HTTPException):
             if attempt == attempts:
                 raise
         time.sleep(attempt)

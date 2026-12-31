@@ -1,25 +1,34 @@
+import http.client
 import io
 import unittest
 import urllib.error
 from unittest.mock import patch
 
-from release_due import http
+from release_due import http as subject
 
 
 class RequestTest(unittest.TestCase):
-    def attempts(self, status, body=None):
-        """How often a request is sent when every answer is `status`."""
-        error = urllib.error.HTTPError("https://x", status, "", {}, io.BytesIO())
+    def attempts(self, failure, body=None):
+        """How often a request is sent when it always fails, by status or error."""
+        error = failure
+        if isinstance(failure, int):
+            error = urllib.error.HTTPError("https://x", failure, "", {}, io.BytesIO())
         with (
-            patch.object(http.urllib.request, "urlopen", side_effect=error) as send,
-            patch.object(http.time, "sleep"),
-            self.assertRaises(urllib.error.HTTPError),
+            patch.object(subject.urllib.request, "urlopen", side_effect=error) as send,
+            patch.object(subject.time, "sleep"),
+            self.assertRaises(type(error)),
         ):
-            http.request("https://x", body)
+            subject.request("https://x", body)
         return send.call_count
 
     def test_retries_a_read_the_server_failed(self):
-        self.assertEqual(self.attempts(502), http.ATTEMPTS)
+        self.assertEqual(self.attempts(502), subject.ATTEMPTS)
+
+    def test_retries_a_dropped_connection_unless_writing(self):
+        for error in (http.client.RemoteDisconnected(), http.client.IncompleteRead(b"")):
+            with self.subTest(error):
+                self.assertEqual(self.attempts(error), subject.ATTEMPTS)
+                self.assertEqual(self.attempts(error, body={}), 1)
 
     def test_does_not_retry_a_refused_read(self):
         self.assertEqual(self.attempts(404), 1)
