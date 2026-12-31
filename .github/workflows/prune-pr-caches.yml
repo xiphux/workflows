@@ -1,0 +1,23 @@
+# Deletes the Actions caches of the calling repository's closed pull requests.
+# See README.md for a caller to copy.
+name: Prune pull request caches
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  prune:
+    name: Prune
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      pull-requests: read
+    concurrency:
+      group: prune-pr-caches-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      # `$/` is this repository at the commit the caller pinned.
+      - uses: $/prune-pr-caches

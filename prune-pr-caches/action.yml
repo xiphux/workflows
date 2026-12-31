@@ -1,0 +1,9 @@
+name: Prune pull request caches
+description: Delete the Actions caches of closed pull requests
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 -I "$GITHUB_ACTION_PATH/run.py"
