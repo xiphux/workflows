@@ -133,12 +133,12 @@ def _parse_yaml_maps(text: str) -> dict:
     Flow collections and block lists are kept as opaque text, since nothing
     that says how packages depend on each other uses them.
     """
+    # A key over 1024 characters is written "? key", its value below after ": ".
+    text = re.sub(r"^( *)\? (.*)\n\1: ", r"\1\2:\n\1  ", text, flags=re.M)
     root: dict = {}
     # (indent, map) for each block the current line may belong to
     stack: list[tuple[int, dict]] = [(-1, root)]
-    entry = re.compile(
-        r"""^( *)(?:'((?:[^']|'')+)'|"([^"]+)"|([^\s'"#-][^:]*?|[^\s'"#:]+)):(?: (.*))?$"""
-    )
+    entry = re.compile(r"""^( *)(?:'((?:[^']|'')+)'|"([^"]+)"|([^\s'"#-].*?)):(?: (.*))?$""")
     for line in text.splitlines():
         match = entry.match(line)
         if not match:
@@ -194,8 +194,9 @@ def pnpm_shipped(lock: str, manifest: str, bundled: list[str]) -> set[Package]:
     roots = [key for name, spec in declared.items() if (key := resolve(name, spec["version"]))]
     shipped = set()
     for key in _walk(roots, children):
-        name, _, version = key.split("(", 1)[0].rpartition("@")
-        shipped.add((name, version))
+        # A scope starts with "@", and a git dependency's URL may hold another.
+        at = key.index("@", 1)
+        shipped.add((key[:at], key[at + 1 :].split("(", 1)[0]))
     return shipped
 
 

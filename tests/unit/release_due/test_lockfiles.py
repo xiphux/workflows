@@ -198,6 +198,54 @@ class PnpmTest(unittest.TestCase):
     def test_ignores_a_bundled_name_it_does_not_have_yet(self):
         self.assertEqual(pnpm_shipped(PNPM_LOCK, "", ["later"]), self.SHIPPED)
 
+    def test_reads_git_dependencies_and_long_keys(self):
+        lock = """lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      forked:
+        specifier: github:o/forked
+        version: git+https://git@github.com:o/forked.git#abc
+      long:
+        specifier: ^1.0.0
+        version: 1.0.0(peer@1.0.0)
+    devDependencies:
+      tool:
+        specifier: github:o/tool
+        version: https://codeload.github.com/o/tool/tar.gz/abc
+
+snapshots:
+
+  forked@git+https://git@github.com:o/forked.git#abc:
+    dependencies:
+      shipped: 1.0.0
+
+  shipped@1.0.0: {}
+
+  tool@https://codeload.github.com/o/tool/tar.gz/abc:
+    dependencies:
+      unshipped: 1.0.0
+
+  unshipped@1.0.0: {}
+
+  ? long@1.0.0(peer@1.0.0)
+  : dependencies:
+      peer: 1.0.0
+
+  peer@1.0.0: {}
+"""
+        self.assertEqual(
+            pnpm_shipped(lock, "", []),
+            {
+                ("forked", "git+https://git@github.com:o/forked.git#abc"),
+                ("long", "1.0.0"),
+                ("peer", "1.0.0"),
+                ("shipped", "1.0.0"),
+            },
+        )
+
     def test_refuses_another_lockfile_version(self):
         with self.assertRaisesRegex(ValueError, "version"):
             pnpm_shipped("lockfileVersion: '10.0'\n", "", [])
