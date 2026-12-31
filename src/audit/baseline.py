@@ -15,9 +15,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from shared.annotations import annotate
 from shared.github import Api
 
-from .annotations import annotate
 from .git import git, is_shallow, run
 
 # A dispatched run may have checked out another commit than the one it is

@@ -2,6 +2,8 @@
 
 import re
 
+from shared.changelog import read_lines, read_sections
+
 
 def unreleased(changelog: str, release: str) -> str:
     """The text from "## Unreleased" down to `release`, or "" if it holds no entry.
@@ -9,11 +11,17 @@ def unreleased(changelog: str, release: str) -> str:
     That includes the section of a later version that was never published. If
     `release` has no section, only the text under "## Unreleased" counts.
     """
-    section = re.search(r"^## Unreleased[^\n]*\n(.*?)(?=^## |\Z)", changelog, re.M | re.S)
-    if not section:
+    lines, _ = read_lines(changelog)
+    sections = read_sections(lines)
+    start = next((i for i, s in enumerate(sections) if s.heading.startswith("Unreleased")), None)
+    if start is None:
         return ""
-    version = re.escape(release.removeprefix("v"))
-    released = re.compile(rf"^## v?{version}(?![\w.+-])", re.M).search(changelog, section.start(1))
-    text = (changelog[section.start(1) : released.start()] if released else section[1]).strip()
-    has_entry = any(line.strip() and not line.startswith("#") for line in text.splitlines())
-    return text if has_entry else ""
+    version = re.compile(rf"v?{re.escape(release.removeprefix('v'))}(?![\w.+-])")
+    end = next(
+        (i for i, s in enumerate(sections[start:], start) if version.match(s.heading)), start + 1
+    )
+    waiting = sections[start:end]
+    if not any(section.has_entries for section in waiting):
+        return ""
+    last = waiting[-1].body[-1].number if waiting[-1].body else waiting[-1].line
+    return "\n".join(line.text for line in lines[waiting[0].line : last]).strip()

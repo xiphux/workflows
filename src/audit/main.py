@@ -11,9 +11,9 @@ import tempfile
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+from shared.annotations import annotate, escape
 from shared.github import github_api
 
-from .annotations import annotate, escape
 from .baseline import find_in_actions, find_locally
 from .git import git
 from .packages import LOCKFILES, Advisories, Advisory, audit, find_tool
