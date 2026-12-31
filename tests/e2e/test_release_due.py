@@ -8,7 +8,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from tests.unit.release_due.repository import RepositoryTest
+from tests.repository import RepositoryTest
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = '[package]\nname = "app"\n[dependencies]\nlib = "1"\n'

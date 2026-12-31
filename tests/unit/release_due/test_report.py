@@ -5,8 +5,7 @@ from release_due import report as report_module
 from release_due.advisories import Advisory
 from release_due.git import Repo
 from release_due.report import Config, build
-
-from .repository import NOW, RepositoryTest
+from tests.repository import NOW, RepositoryTest
 
 
 def manifest(jose, vitest="^5.0.0"):

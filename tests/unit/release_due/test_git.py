@@ -1,8 +1,7 @@
 from datetime import timedelta
 
 from release_due.git import Repo
-
-from .repository import NOW, RepositoryTest
+from tests.repository import NOW, RepositoryTest
 
 
 class RepoTest(RepositoryTest):

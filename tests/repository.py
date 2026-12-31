@@ -25,7 +25,10 @@ class RepositoryTest(unittest.TestCase):
             for key, value in {"NAME": "t", "EMAIL": "t@example.com", "DATE": date}.items()
         }
         env = {**os.environ, **identity, "GIT_CONFIG_GLOBAL": os.devnull}
-        subprocess.run(["git", "-C", self.root, *args], check=True, env=env)
+        command = ["git", "-C", self.root, *args]
+        return subprocess.run(
+            command, check=True, env=env, stdout=subprocess.PIPE, text=True
+        ).stdout
 
     def commit(self, files, days_ago, tag=None):
         for path, text in files.items():
