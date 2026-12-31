@@ -67,6 +67,14 @@ class SyncTest(unittest.TestCase):
         self.assertIn("[B]", api.writes[0][2]["body"])
         self.assertNotIn("[A]", api.writes[0][2]["body"])
 
+    def test_does_not_announce_an_advisory_again_under_another_id(self):
+        before = report("RUSTSEC")
+        api = FakeApi(issue(render(before)))
+        after = report()
+        after.urgent = [Advisory("GHSA", "lib", "1.0.0", "HIGH", {"GHSA", "RUSTSEC"})]
+        sync(after, api)
+        self.assertEqual([write[0] for write in api.writes], ["PATCH"])
+
     def test_closes_the_issue_after_a_release(self):
         api = FakeApi(issue(render(report("A"))))
         sync(report(), api)

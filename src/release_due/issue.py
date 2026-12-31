@@ -10,7 +10,8 @@ from .report import Report
 
 TITLE = "Release due"
 AUTHOR = "github-actions[bot]"
-# Finds the issue again, and records the advisories it has already announced.
+# Finds the issue again, and records the advisories it has already announced,
+# by every id they have: which one is shown can change as databases link them.
 MARKER = re.compile(r"<!-- release-due:([^>]*)-->")
 
 # GitHub refuses a body over 65,536 characters. These leave the rest of it to
@@ -48,7 +49,7 @@ def _by_package(found: list[Advisory]) -> str:
 
 def render(report: Report) -> str:
     since = f"`{report.release}` ({report.released_on})"
-    ids = " ".join(sorted({advisory.id for advisory in report.urgent}))
+    ids = " ".join(sorted({name for advisory in report.urgent for name in advisory.names}))
     parts = [f"<!-- release-due:{ids} -->", f"The last release is {since}."]
     if report.urgent:
         parts += [
@@ -125,7 +126,7 @@ def sync(report: Report, api: Api) -> str:
     path = f"/issues/{issue['number']}"
     marker = MARKER.search(issue["body"])
     announced = set(marker[1].split()) if marker else set()
-    fresh = [advisory for advisory in report.urgent if advisory.id not in announced]
+    fresh = [advisory for advisory in report.urgent if not advisory.names & announced]
     # An edit notifies nobody, and a new vulnerability should. This goes before
     # the edit, which records it as announced: failing in between repeats the
     # comment rather than losing it.

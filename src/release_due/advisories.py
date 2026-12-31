@@ -22,6 +22,10 @@ class Advisory:
     aliases: set[str] = field(default_factory=set)
 
     @property
+    def names(self) -> set[str]:
+        return {self.id, *self.aliases}
+
+    @property
     def urgent(self) -> bool:
         """Unrated counts as urgent: silence is not a low rating."""
         return self.severity not in MINOR
