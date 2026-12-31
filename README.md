@@ -19,6 +19,7 @@ A workflow is a job of its own. An action is a step in a project's own job, so i
 | [`zizmor`](#checks) | Checks the workflows and actions for security problems. |
 | [`hadolint`](#checks) | Checks Dockerfiles for mistakes. |
 | [`changelog`](#changelog) | Checks `CHANGELOG.md`, and takes a release's notes from it. |
+| [`earlier-pass`](#earlier-pass) | Finds out whether these files already passed the checks, so that they can be skipped. |
 | [`playwright-browsers`](#playwright-browsers) | Installs the browsers for a project's Playwright tests, from a cache if possible. |
 | [`oidc-subject`](#oidc-subject) | Prints what a cloud role's trust policy has to match. |
 
@@ -319,6 +320,63 @@ In the workflow that releases, give it the tag. Do so before anything is publish
 The output `notes` is a file with the version's section and a link to its commits, and `prerelease` is `true` or `false`. Wrapped lines are joined, because GitHub shows a line break in a release's notes.
 
 Locally, from the project: `python3 ../workflows/changelog/run.py`, with the inputs as `INPUT_MANIFESTS` and `INPUT_TAG`. A tag also needs `GITHUB_REPOSITORY`, and prints the notes.
+
+## Earlier pass
+
+Merging an up-to-date pull request gives the default branch files that were just tested, and a release tag names a commit that was tested when it was pushed. This action finds that earlier run, so that a project can skip its checks. It reports a pass if:
+
+- the commit's own latest run on a push passed; or
+- on the default branch, the commit merges a pull request whose latest run passed, the merge changed none of its files, and it was not behind the default branch. A tag does not use this one, and neither does a commit whose own run on a push failed or has not finished.
+
+Otherwise it reports nothing, and the checks run: on a pull request, on another branch, on a schedule, when started by hand, in a re-run, and when GitHub does not answer. An error, such as a missing permission, is also shown as a warning.
+
+```yaml
+on:
+  pull_request:
+    branches: [main] # required, see below
+  push:
+    branches: [main]
+  workflow_call: # by the release, on a tag
+
+jobs:
+  gate:
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      passed: ${{ steps.earlier.outputs.passed }}
+    steps:
+      - id: earlier
+        uses: xiphux/workflows/earlier-pass@<commit> # v1.6.0
+        with:
+          workflows: ci.yml
+
+  test:
+    needs: gate
+    if: ${{ !cancelled() && needs.gate.outputs.passed != 'true' }}
+```
+
+- **Run the workflows only for pull requests to the default branch.** One for another branch is tested together with that branch, and GitHub does not record which one a run was for. Changing a pull request's target starts no new run, so without the filter it could be merged on a pass that it only had there.
+- **Write the condition as above.** With `!cancelled()` the checks also run when `gate` was skipped or broke. Give every job that may skip exactly this condition, and none `continue-on-error`, or a run could pass without its checks.
+- **Never skip a dependency audit.** Its answer changes while the files stay the same. The job that always runs also keeps a called workflow from ending as skipped, which skips the jobs that need it.
+- **Do not skip a job that decides in its steps what to do,** for instance from what a pull request changed. It passes whether or not it did anything. Make that decision in the job's `if` and list the job under `jobs`, or let it always run.
+- A workflow that calls this one has to grant `actions: read` too.
+
+| Input | Meaning | Default |
+| --- | --- | --- |
+| `workflows` | File names of the workflows whose runs, on a push or a pull request, include all the checks. If a release workflow calls `ci.yml`, a run is recorded under the caller's name: list `ci.yml`, and the caller only if it runs on the default branch too. If several of them ran on the commit, all must have passed. | required |
+| `jobs` | Jobs that a pull request's run may skip and still pass, one on each line, each version of a matrix by its full name: `test (22)`. | none |
+
+| Output | Meaning |
+| --- | --- |
+| `passed` | `true`, or empty. |
+| `jobs-passed` | `true` if `passed` is and every one of `jobs` ran and passed, or empty. Those jobs test this output instead of `passed`. |
+
+The answer is about the commit that the run is for. A job that checks out another one, as a rollback by hand might, must not use it. It also relies on the default branch never being force-pushed.
 
 ## Playwright browsers
 
