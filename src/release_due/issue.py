@@ -13,19 +13,37 @@ AUTHOR = "github-actions[bot]"
 # Finds the issue again, and records the advisories it has already announced.
 MARKER = re.compile(r"<!-- release-due:([^>]*)-->")
 
+# GitHub refuses a body over 65,536 characters. These leave the rest of it to
+# the marker, which has to list every advisory.
+MAX_LINKS_PER_PACKAGE = 10
+MAX_ADVISORY_CHARACTERS = 20_000
+MAX_CHANGE_CHARACTERS = 10_000
+
 Api = Callable[..., Any]
 
 
-def _by_package(found: list[Advisory]) -> list[str]:
+def _fit(lines: list[str], limit: int) -> str:
+    """The lines that fit within `limit` characters, and how many did not."""
+    size = 0
+    for index, line in enumerate(lines):
+        size += len(line) + 1
+        if size > limit:
+            return "\n".join([*lines[:index], f"- and {len(lines) - index} more"])
+    return "\n".join(lines)
+
+
+def _by_package(found: list[Advisory]) -> str:
     groups: dict[tuple[str, str], list[str]] = {}
     for advisory in found:
         rating = f" ({advisory.severity.lower()})" if advisory.severity else ""
         link = f"[{advisory.id}](https://osv.dev/vulnerability/{advisory.id}){rating}"
         groups.setdefault((advisory.package, advisory.version), []).append(link)
-    return [
-        f"- `{package}` {version}: {', '.join(links)}"
-        for (package, version), links in sorted(groups.items())
-    ]
+    lines = []
+    for (package, version), links in sorted(groups.items()):
+        extra = len(links) - MAX_LINKS_PER_PACKAGE
+        shown = links[:MAX_LINKS_PER_PACKAGE] + ([f"and {extra} more"] if extra > 0 else [])
+        lines.append(f"- `{package}` {version}: {', '.join(shown)}")
+    return _fit(lines, MAX_ADVISORY_CHARACTERS)
 
 
 def render(report: Report) -> str:
@@ -35,7 +53,7 @@ def render(report: Report) -> str:
     if report.urgent:
         parts += [
             "## Vulnerabilities the release has and the default branch has fixed",
-            "\n".join(_by_package(report.urgent)),
+            _by_package(report.urgent),
             "These match versions against advisories. "
             "They don't show that the project can be attacked through them.",
         ]
@@ -47,7 +65,7 @@ def render(report: Report) -> str:
             f"Entries have been under `## Unreleased` for over {report.max_age_days} days.",
         ]
     if report.changes:
-        changes = "\n".join(f"- {line}" for line in report.changes)
+        changes = _fit([f"- {line}" for line in report.changes], MAX_CHANGE_CHARACTERS)
         parts += [
             "## What ships has changed",
             f"The oldest change has waited over {report.max_age_days} days.",
@@ -113,7 +131,7 @@ def sync(report: Report, api: Api) -> str:
     # comment rather than losing it.
     if fresh:
         text = "More vulnerabilities are fixed but not released:\n\n"
-        api("POST", f"{path}/comments", {"body": text + "\n".join(_by_package(fresh))})
+        api("POST", f"{path}/comments", {"body": text + _by_package(fresh)})
     if issue["body"].replace("\r\n", "\n").strip() != body.strip():
         api("PATCH", path, {"body": body})
     return f"#{issue['number']} is up to date."

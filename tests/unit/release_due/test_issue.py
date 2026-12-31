@@ -1,7 +1,7 @@
 import unittest
 
 from release_due.advisories import Advisory
-from release_due.issue import render, sync
+from release_due.issue import MARKER, render, sync
 from release_due.report import Report
 
 
@@ -24,6 +24,21 @@ class FakeApi:
 
 def issue(body, login="github-actions[bot]"):
     return {"number": 7, "body": body, "user": {"login": login}}
+
+
+class RenderTest(unittest.TestCase):
+    def test_a_huge_report_fits_in_an_issue_and_records_every_advisory(self):
+        ids = [f"CVE-2026-{number}" for number in range(100000, 101500)]
+        urgent = [Advisory(id, f"lib{n % 300}", "1.0.0", "HIGH") for n, id in enumerate(ids)]
+        changes = [f"`package-{number}` 1.0.0 → 1.0.1" for number in range(2000)]
+        body = render(Report("v1.0.0", "2026-01-01", 30, urgent=urgent, changes=changes))
+        self.assertLess(len(body), 65_536)
+        self.assertEqual(MARKER.search(body)[1].split(), ids)
+        self.assertRegex(body, r"- and \d+ more")
+
+    def test_caps_the_links_of_one_package(self):
+        body = render(report(*(f"CVE-{number}" for number in range(12))))
+        self.assertIn("and 2 more", body)
 
 
 class SyncTest(unittest.TestCase):
