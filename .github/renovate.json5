@@ -4,13 +4,14 @@
   commitMessagePrefix: 'deps:',
   prConcurrentLimit: 5,
 
-  // What no built-in manager reads: images run with `docker run`, whose tag
-  // and digest move together, and actionlint's release.
+  // What neither a built-in manager nor the preset reads: images run with
+  // `docker run` outside .github/workflows, whose tag and digest move
+  // together, and actionlint's release.
   customManagers: [
     {
       customType: 'regex',
-      description: 'Images pinned in scripts and workflows',
-      managerFilePatterns: ['/^\\.github/workflows/.+\\.yml$/', '/^src/.+\\.py$/', '/^[^/]+/action\\.yml$/'],
+      description: 'Images pinned in scripts and actions',
+      managerFilePatterns: ['/^src/.+\\.py$/', '/^[^/]+/action\\.yml$/'],
       matchStrings: ['(?<depName>ghcr\\.io/[\\w./-]+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})'],
       datasourceTemplate: 'docker',
     },
